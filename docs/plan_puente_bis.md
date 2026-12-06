@@ -31,10 +31,12 @@ BIS VISTA ⇄ [1: binario, la Pi es el host] ⇄ Raspberry Pi ⇄ [2: ASCII, la 
   formatos de los ordenadores que ya se usan.
 
 **Modelo nuevo.** El BIS que tenemos ahora es el modelo nuevo de Medtronic
-(nombre exacto por confirmar, posiblemente el BIS Advance), y puede que
-VitalRecorder no lo soporte. Por eso la fase 1 empieza por auditarlo desde cero
-(fase 1.0). Si VitalRecorder no lo lee, el puerto 3 gana aún más sentido: la Pi
-traduciría el protocolo del modelo nuevo a uno que VitalRecorder ya conoce.
+(nombre exacto por confirmar, posiblemente el BIS Advance). La fase 1 empieza por
+auditarlo desde cero (fase 1.0). Resultados:
+- en ASCII habla solo a 9600 8N1, una línea cada 5 s, sin EEG;
+- en binario calla hasta que un host le pide datos, y **VitalRecorder lo lee con
+  la curva de EEG**. Así que el binario del modelo nuevo es el que aprenderemos
+  observando a VitalRecorder, y el que la Pi emulará en el puerto 3.
 
 Los protocolos no son públicos. Los aprendemos solo con el PC y el BIS:
 
@@ -276,6 +278,9 @@ directa.
 
 ## Decisiones tomadas
 
+- Modelo nuevo: la curva de EEG sale en su modo binario, que VitalRecorder lee.
+  En ese modo el monitor calla hasta que un host le pide datos.
+
 - El puerto 3 emula el modo binario que ya usan los ordenadores de investigación
   con VitalRecorder, para no cambiar nada en ellos.
 - PC de captura y de prototipo con Windows (VitalRecorder + Wireshark con USBPcap).
@@ -287,8 +292,6 @@ directa.
 | :--- | :--- |
 | Modelo nuevo: ¿qué salidas tiene, habla solo y lo soporta VitalRecorder? Primer resultado: en su modo actual emite texto por sí solo a 9600 8N1, una línea de 329 bytes cada 5 s, sin EEG (`docs/protocolo_bis_ascii.md`) | Fase 1.0 |
 | Modelo nuevo: ¿su ASCII es el mismo que el del BIS VISTA que lee Masimo? | Fase 1.0 y Masimo |
-| ¿Queda algún BIS VISTA para capturar el Vista Binary que emulará el puerto 3? | Fase 1.0 |
-| Modelo nuevo: ¿tiene un modo de salida que lleve la curva de EEG? En modo binario calla con `passive_probe`: espera peticiones de un host | Fase 1.0 (VitalRecorder + Wireshark) |
 | ¿El BIS emite ASCII por sí solo o espera una petición? Modelo nuevo: por sí solo | Fase 1 |
 | ¿En qué modo binario recibe VitalRecorder la curva? | Fase 1 |
 | Modo binario del puerto 1 (BIS) y del puerto 3 (VitalRecorder): Vista Binary o Legacy Binary | Fase 1 |

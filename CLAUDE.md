@@ -15,9 +15,11 @@ decisions: `docs/plan_puente_bis.md`. Windows setup: `docs/preparar_windows.md`.
 Read them before working on this project.
 
 The BIS available now is Medtronic's new model (exact name to be confirmed,
-possibly BIS Advance), which VitalRecorder may not support. It is being audited
-from scratch first (plan phase 1.0): menu options, `passive_probe` to see whether
-it talks on its own, then VitalRecorder with Wireshark to see what it requests.
+possibly BIS Advance). Findings so far (plan phase 1.0):
+- ASCII mode: talks on its own, 9600 8N1, one 329-byte line every 5 s, no EEG
+  (`docs/protocolo_bis_ascii.md`).
+- Binary mode: silent unless a host asks; VitalRecorder reads it and shows the EEG.
+  Next: capture VitalRecorder <-> BIS with Wireshark + USBPcap, and a `.vital`.
 
 Key decisions so far:
 - The Pi is the only host of the BIS. Ports 2 and 3 are served from the Pi's
