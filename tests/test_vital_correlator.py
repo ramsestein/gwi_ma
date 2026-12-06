@@ -116,6 +116,32 @@ class TestVitalCorrelator(unittest.TestCase):
         self.assertIn("earlier.vital", out.getvalue())
         self.assertIn("this PC's clock", out.getvalue())
 
+    def test_subfolders_and_unreadable_files(self):
+        from src.analysis import vital_correlator as vc
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = build(tmp, seconds=12)
+            rec = os.path.join(tmp, "recordings")
+            os.makedirs(os.path.join(rec, "261206"))
+            os.replace(os.path.join(rec, "session.vital"), os.path.join(rec, "261206", "session.vital"))
+            with open(os.path.join(rec, "broken.vital"), "wb") as f:
+                f.write(b"not a vital file")
+            with redirect_stdout(io.StringIO()) as out:
+                rc = vc.main([prefix, rec])
+            self.assertEqual(rc, 0, out.getvalue())
+            self.assertIn("Could not read", out.getvalue())
+            self.assertIn("broken.vital", out.getvalue())
+
+    def test_empty_folder(self):
+        from src.analysis import vital_correlator as vc
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = build(tmp, seconds=12)
+            empty = os.path.join(tmp, "empty")
+            os.makedirs(empty)
+            with redirect_stdout(io.StringIO()) as out:
+                rc = vc.main([prefix, empty])
+        self.assertEqual(rc, 1)
+        self.assertIn("No readable .vital file", out.getvalue())
+
     def test_lag_search(self):
         from src.analysis import vital_correlator as vc
         rng = np.random.default_rng(0)

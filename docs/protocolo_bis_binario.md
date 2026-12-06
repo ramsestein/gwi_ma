@@ -25,7 +25,7 @@ EEG con este modo.
 | 4 | 2 | Longitud L entre la cabecera y el checksum | `50 00` = 80 |
 | 6 | 2 | Encaminamiento (siempre 1 hasta ahora) | `01 00` |
 | 8 | L | Carga útil | |
-| 8+L | 2 | Checksum, por identificar | |
+| 8+L | 2 | Checksum: suma de los bytes 2 a 8+L−1, u16 LE (confirmado en 1453/1453 tramas) | |
 
 Carga útil:
 
@@ -43,10 +43,28 @@ Carga útil:
 intercaladas, es decir, 16 por canal. 8 tramas por segundo × 16 = 128 Hz. En la
 primera captura, un canal ronda −2720 casi fijo y el otro varía.
 
+Confirmado en la segunda captura: 128,0 Hz medidos y ninguna trama perdida en
+161 s. Los valores llegan hasta ±32 700 (el límite de int16): saturación,
+probablemente con el sensor quitado o mal pegado.
+
 ## Tipo 0x34: valores procesados (hipótesis)
 
 120 bytes de datos, una vez por segundo, como la línea ASCII pero cada segundo
 en vez de cada 5. Los campos se identifican comparando con el `.vital`.
+
+| Bytes de datos | Contenido observado | Hipótesis |
+| :--- | :--- | :--- |
+| 0-23 | `269`, `263`, `4`, `500000`, `10000000`, `0xecb94ec0`, `100000`, fijos | Versiones y constantes de configuración |
+| 24-27 | u16 entre 58 y 1324, y u16 1 o 2 | Impedancia de un electrodo y su estado |
+| 28-31 | u16 entre 423 y 1338, y u16 1 o 2 | Impedancia de otro electrodo y su estado |
+| 32-47 | `02 03 03 00 03 00 00 00`, `ff` × 8, fijos | Estado |
+| 48-71 | bloque 1: 8 × int16, 4 bytes a 0, 4 bytes de banderas | Como cada bloque del ASCII |
+| 72-95 | bloque 2, igual | |
+| 96-119 | bloque 3, igual | |
+
+En la segunda captura, los 8 valores de los tres bloques valen siempre `0x8000`:
+"sin dato". El monitor no estaba calculando el BIS. Para identificar BIS, SQI,
+EMG… hace falta una sesión con números en pantalla.
 
 ## Herramienta
 
@@ -69,7 +87,7 @@ tipo 0x34, con qué lectura y escala, coincide con ella.
 
 ## Por verificar
 
-- [ ] Checksum.
+- [x] Checksum.
 - [ ] Escala de la EEG (µV por cuenta) contra el `.vital`.
 - [ ] Qué es cada campo del tipo 0x34, contra el `.vital` y la pantalla.
 - [ ] Por qué el primer `passive_probe` en binario no recibió nada (¿el monitor

@@ -63,23 +63,32 @@ def capture_t0(summary_path: str) -> Optional[float]:
     return None
 
 
-def pick_vital(path: str, start: float, end: float) -> Tuple[Optional[str], List[Tuple[str, float, float]]]:
-    """The .vital that overlaps [start, end] most, and the ranges of all candidates."""
+def pick_vital(path: str, start: float, end: float):
+    """The .vital that overlaps [start, end] most, the ranges of all readable
+    candidates, and the files that could not be read (with the reason).
+    A folder is searched with its subfolders."""
     import vitaldb
-    paths = sorted(glob.glob(os.path.join(path, "*.vital"))) if os.path.isdir(path) else [path]
-    ranges = []
+    if os.path.isdir(path):
+        paths = sorted(glob.glob(os.path.join(path, "**", "*.vital"), recursive=True))
+    else:
+        paths = [path] if os.path.isfile(path) else []
+    ranges, errors = [], []
     for p in paths:
         try:
             vf = vitaldb.VitalFile(p, header_only=True)
-            ranges.append((p, vf.dtstart, vf.dtend))
-        except Exception:                       # unreadable file: skip it
+        except Exception as e:                  # unreadable, or still being written
+            errors.append((p, str(e) or type(e).__name__))
             continue
+        if not vf.dtstart or not vf.dtend:
+            errors.append((p, "no records (still recording, or empty)"))
+            continue
+        ranges.append((p, vf.dtstart, vf.dtend))
     best, best_overlap = None, 0.0
     for p, a, b in ranges:
         overlap = min(b, end) - max(a, start)
         if overlap > best_overlap:
             best, best_overlap = p, overlap
-    return best, ranges
+    return best, ranges, errors
 
 
 # ---------------------------------------------------------------- EEG
@@ -239,13 +248,20 @@ def main(argv=None) -> int:
         return 1
 
     start, end = t0 + frames[0].t, t0 + frames[-1].t
-    path, ranges = pick_vital(args.vital, start, end)
+    path, ranges, errors = pick_vital(args.vital, start, end)
     fmt = lambda t: datetime.datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M:%S")
     print(f"Capture: {fmt(start)} to {fmt(end)}, {len(frames)} frames")
+    for p, reason in errors:
+        print(f"Could not read {p}: {reason}")
     if not path:
+        if not ranges:
+            print(f"No readable .vital file in {args.vital} (subfolders included). Copy there the one")
+            print("VitalRecorder saved during the capture, after stopping the recording.")
+            return 1
         print("No .vital overlaps the capture. Files seen:")
         for p, a, b in ranges:
-            print(f"  {os.path.basename(p)}: {fmt(a)} to {fmt(b)}")
+            print(f"  {os.path.relpath(p, args.vital) if os.path.isdir(args.vital) else p}: "
+                  f"{fmt(a)} to {fmt(b)}")
         print("Both times come from this PC's clock (not the monitor's), so these recordings are from")
         print("other moments. Record the .vital in VitalRecorder while Wireshark is capturing.")
         return 1
