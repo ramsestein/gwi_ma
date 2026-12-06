@@ -288,7 +288,7 @@ directa.
 | Modelo nuevo: ¿qué salidas tiene, habla solo y lo soporta VitalRecorder? Primer resultado: en su modo actual emite texto por sí solo a 9600 8N1, una línea de 329 bytes cada 5 s, sin EEG (`docs/protocolo_bis_ascii.md`) | Fase 1.0 |
 | Modelo nuevo: ¿su ASCII es el mismo que el del BIS VISTA que lee Masimo? | Fase 1.0 y Masimo |
 | ¿Queda algún BIS VISTA para capturar el Vista Binary que emulará el puerto 3? | Fase 1.0 |
-| Modelo nuevo: ¿tiene un modo de salida que lleve la curva de EEG? | Fase 1.0 (menú) |
+| Modelo nuevo: ¿tiene un modo de salida que lleve la curva de EEG? En modo binario calla con `passive_probe`: espera peticiones de un host | Fase 1.0 (VitalRecorder + Wireshark) |
 | ¿El BIS emite ASCII por sí solo o espera una petición? Modelo nuevo: por sí solo | Fase 1 |
 | ¿En qué modo binario recibe VitalRecorder la curva? | Fase 1 |
 | Modo binario del puerto 1 (BIS) y del puerto 3 (VitalRecorder): Vista Binary o Legacy Binary | Fase 1 |

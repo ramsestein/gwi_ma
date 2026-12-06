@@ -53,6 +53,8 @@ STAGE_DATA = 1
 STAGE_STATUS = 2
 STAGE_COMPLETE = 3
 
+SERIAL_VIDS = {0x0403, 0x067B, 0x0557, 0x10C4, 0x1A86}   # FTDI, Prolific, ATEN, Silicon Labs, WCH
+
 USB_VENDORS = {
     0x0403: "FTDI",
     0x067B: "Prolific (PL2303)",
@@ -469,7 +471,12 @@ def extract_conversation(raw: bytes, device: Optional[str] = None, ftdi: str = "
             raise ValueError(f"Device {device} has no bulk data. Seen: {sorted(stats)}")
         selected = matches[0]
     else:
-        selected = max(stats, key=lambda k: stats[k]["H2D"] + stats[k]["D2H"])
+        # Prefer devices that look like serial adapters (line settings seen, or a
+        # known chip) over other bulk devices on the same hub (flash drives...).
+        serial_keys = {ctl.key for ctl in controls if describe_control(ctl)}
+        serial_keys |= {k for k, v in ids.items() if v[0] in SERIAL_VIDS}
+        candidates = [k for k in stats if k in serial_keys] or list(stats)
+        selected = max(candidates, key=lambda k: stats[k]["H2D"] + stats[k]["D2H"])
 
     vid_pid = ids.get(selected)
     chunks = bulk_chunks(records, selected)
@@ -585,7 +592,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Rebuild a serial conversation from a USBPcap capture.")
     parser.add_argument("capture", help=".pcapng or .pcap captured with USBPcap")
     parser.add_argument("prefix", nargs="?", help="output prefix (default: dumps/<capture name>)")
-    parser.add_argument("--device", help="pick the adapter: BUS:ADDR or IFACE:BUS:ADDR (default: most bulk data)")
+    parser.add_argument("--device", help="pick the adapter: BUS:ADDR or IFACE:BUS:ADDR (default: the serial adapter "
+                             "with most data)")
     parser.add_argument("--ftdi", choices=["auto", "on", "off"], default="auto",
                         help="strip FTDI 2-byte status headers (default: auto)")
     parser.add_argument("--ftdi-packet", type=int, default=64,

@@ -123,6 +123,13 @@ class TestUsbpcapConversation(unittest.TestCase):
         self.assertEqual((a.h2d, a.d2h), (b.h2d, b.d2h))
         self.assertEqual(a.summary["line_settings"], b.summary["line_settings"])
 
+    def test_serial_adapter_preferred_over_busier_bulk_device(self):
+        pkts = prolific_session()
+        for k in range(20):                                          # a flash drive, addr 3
+            pkts += bulk_out(100 + k, 1, 3, 1000.3 + k * 0.01, bytes(512))
+        conv = uc.extract_conversation(pcapng(pkts))
+        self.assertEqual(conv.summary["selected_device"]["address"], 5)
+
     def test_device_selection(self):
         conv = uc.extract_conversation(pcapng(prolific_session()), device="1:2")
         self.assertEqual(conv.summary["selected_device"]["address"], 2)
