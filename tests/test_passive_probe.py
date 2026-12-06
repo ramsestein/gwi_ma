@@ -121,6 +121,13 @@ class TestVerdict(unittest.TestCase):
         text = "\n".join(pp.verdict(results))
         self.assertIn("TALKS BINARY on its own at 9600 8N1: bursts of 34 bytes every 1.0 s", text)
         self.assertIn("aa55", text)
+        self.assertIn("too little to carry raw EEG", text)          # 34 bytes per second
+
+    def test_enough_throughput_for_eeg(self):
+        packets = binary_packets(40)
+        chunks = [(k * 0.125, p) for k, p in enumerate(packets)]   # 8 packets/s, 272 B/s
+        text = "\n".join(pp.verdict([self.entry(57600, chunks)]))
+        self.assertIn("enough to carry raw EEG", text)
 
     def test_repeated_packets_suggest_waiting_for_an_ack(self):
         same = [binary_packets(1)[0]] * 6

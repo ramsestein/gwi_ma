@@ -54,6 +54,8 @@ PRINTABLE = frozenset(range(32, 127)) | {9, 10, 13}
 RUN_BYTES = frozenset({0x01, 0x03, 0x07, 0x0F, 0x1F, 0x3F, 0x7F,
                        0x80, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC, 0xFE})
 RUN_BASELINE = 0.06
+# One EEG channel at 128 Hz in 16-bit samples needs 256 B/s; the BIS records two.
+EEG_MIN_BPS = 256
 
 Chunk = Tuple[float, bytes]
 
@@ -179,6 +181,12 @@ def verdict(results: List[Dict]) -> List[str]:
         out.append("  Try other formats (--formats 8N1,8E1,8O1,7E1,7O1) or a non-standard baud rate,")
         out.append("  and check the adapter and cable (null-modem or straight).")
 
+    if best["score"] >= 80:
+        if best["rate_Bps"] < EEG_MIN_BPS:
+            out.append(f"  {best['rate_Bps']} B/s: too little to carry raw EEG in this mode (one channel at "
+                       f"128 Hz needs {EEG_MIN_BPS} B/s).")
+        else:
+            out.append(f"  {best['rate_Bps']} B/s: enough to carry raw EEG; look for it in the data.")
     slower = [r for r in with_data if r["score"] >= 80 and r["baud"] < best["baud"] and r is not best]
     if best["score"] >= 80 and slower:
         out.append(f"  Slower rates ({', '.join(str(r['baud']) for r in slower)}) also look consistent: that "
