@@ -227,6 +227,49 @@ def int16_fields(data: bytes) -> List[int]:
     return list(struct.unpack(f"<{usable // 2}h", data[:usable]))
 
 
+# ---------------------------------------------------------------- known message types
+
+TYPE_EEG = 0x32
+TYPE_PROCESSED = 0x34
+EEG_UV_PER_COUNT = 0.05          # VitalRecorder: uV = 0.05 * counts + 161.7 (offset not understood yet)
+NO_DATA = -32768                 # 0x8000
+
+# Type 0x34 holds three blocks of 24 bytes at data offsets 48, 72 and 96:
+# channel 1, channel 2 and combined, like the three blocks of the ASCII line.
+# (offset in block, name, struct format, scale). Confirmed against a .vital:
+# sef, bis, totpow, emg, sqi. The rest are guesses from the ASCII field order.
+PROCESSED_BLOCKS = (48, 72, 96)
+PROCESSED_FIELDS = (
+    (0, "sr?", "<h", 0.1),        # SR was always 0 in the reference session
+    (2, "sef", "<h", 0.01),
+    (4, "bisbit?", "<H", None),
+    (6, "bis", "<h", 0.1),
+    (8, "unk8", "<h", None),
+    (10, "unk10", "<h", None),
+    (12, "totpow", "<h", 0.01),
+    (14, "emg", "<h", 0.01),
+    (16, "sqi", "<h", 0.1),
+    (18, "imped?", "<H", None),
+    (20, "artf?", "<I", None),
+)
+
+
+def processed_values(data: bytes) -> List[Dict[str, Optional[float]]]:
+    """The three blocks of a type 0x34 frame as dicts; None where the monitor
+    sends 0x8000 (no data). Fields without a known scale are raw integers."""
+    blocks = []
+    for base in PROCESSED_BLOCKS:
+        block: Dict[str, Optional[float]] = {}
+        for offset, name, fmt, scale in PROCESSED_FIELDS:
+            value = struct.unpack_from(fmt, data, base + offset)[0]
+            if fmt == "<h" and value == NO_DATA:
+                block[name] = None
+            else:
+                block[name] = round(value * scale, 3) if scale else value
+        blocks.append(block)
+    return blocks
+
+
 def seq_gaps(seqs: List[int]) -> int:
     return sum(1 for a, b in zip(seqs, seqs[1:]) if (b - a) & 0xFFFF != 1)
 
@@ -330,6 +373,14 @@ def format_report(result: Dict, show: int = 2) -> str:
     by_type = defaultdict(list)
     for f in result["frames"]:
         by_type[f.msg_type].append(f)
+    processed = [f for f in by_type.get(TYPE_PROCESSED, []) if len(f.data) >= 120]
+    if processed:
+        out.append("\nProcessed values (type 0x34, combined block), first and last:")
+        for f in (processed[0], processed[-1]):
+            comb = processed_values(f.data)[2]
+            shown = ", ".join(f"{k} {'-' if comb[k] is None else comb[k]}"
+                              for k in ("bis", "sqi", "emg", "sef", "totpow", "sr?"))
+            out.append(f"  seq {f.seq}: {shown}")
     if show:
         out.append("")
         for mtype, group in by_type.items():
@@ -374,6 +425,18 @@ def write_outputs(result: Dict, prefix: str) -> List[str]:
                         w.writerow([n, t, fr.seq] + list(s))
                         n += 1
         else:
+            if mtype == TYPE_PROCESSED and all(len(fr.data) >= 120 for fr in group):
+                ppath = f"{prefix}_processed.csv"
+                with open(ppath, "w", newline="") as f:
+                    w = csv.writer(f)
+                    names = [n for _, n, _, _ in PROCESSED_FIELDS]
+                    w.writerow(["t_rel_s", "seq"] + [f"{n}_{b}" for b in ("ch1", "ch2", "comb") for n in names])
+                    for fr in group:
+                        row = ["" if fr.t is None else f"{fr.t:.6f}", fr.seq]
+                        for block in processed_values(fr.data):
+                            row += ["" if block[n] is None else block[n] for n in names]
+                        w.writerow(row)
+                paths.append(ppath)
             path = f"{prefix}_fields_{name}.csv"
             with open(path, "w", newline="") as f:
                 w = csv.writer(f)

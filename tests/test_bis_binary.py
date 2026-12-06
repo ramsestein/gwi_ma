@@ -110,6 +110,27 @@ class TestBisBinary(unittest.TestCase):
             with open(prefix + "_decoded.json") as f:
                 self.assertEqual(json.load(f)["frames"], 36)
 
+    def test_processed_blocks(self):
+        def block(sef, bis, totpow, emg, sqi):
+            return struct.pack("<8hhHI", 0, sef, 0x00db, bis, 0, 0, totpow, emg, sqi, 10, 0x88)
+        empty = struct.pack("<8hhHI", *([-32768] * 8), 0, 0, 0x42000108)
+        data = bytes(48) + block(1980, 895, 6390, 4640, 214) + empty + block(1980, 895, 6390, 4640, 214)
+        ch1, ch2, comb = bb.processed_values(data)
+        self.assertEqual((comb["bis"], comb["sqi"], comb["emg"], comb["sef"], comb["totpow"]),
+                         (89.5, 21.4, 46.4, 19.8, 63.9))
+        self.assertEqual((ch1["bisbit?"], ch1["imped?"], ch1["artf?"]), (0x00db, 10, 0x88))
+        self.assertIsNone(ch2["bis"])
+        self.assertEqual(ch2["sqi"], 0)
+
+        stream = frame(1, 0x34, data) + frame(2, 0x34, data)
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = bb.write_outputs(bb.decode(stream), os.path.join(tmp, "p"))
+            self.assertIn(os.path.join(tmp, "p_processed.csv"), paths)
+            with open(os.path.join(tmp, "p_processed.csv"), newline="") as f:
+                row = next(csv.DictReader(f))
+            self.assertEqual((row["bis_comb"], row["bis_ch2"]), ("89.5", ""))
+        self.assertIn("bis 89.5, sqi 21.4", bb.format_report(bb.decode(stream)))
+
     def test_missing_input(self):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(bb.main(["nope_timeline.csv"]), 1)

@@ -20,7 +20,11 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   (`docs/protocolo_bis_ascii.md`).
 - Binary mode: streams on its own at 57600 8N1 (any DTR/RTS); VitalRecorder only
   listens and shows the EEG. `BA AB` frames: type 0x32 8/s (EEG, 2 ch at 128 Hz)
-  and type 0x34 1/s (processed values). Decoder: `src/protocols/bis_binary.py`;
+  and type 0x34 1/s (processed values). Confirmed against `.vital`: EEG
+  µV = 0.05·counts + 161.7 (offset unexplained), ch1 = EEG1, ch2 = EEG2; 0x34 has
+  3 blocks of 24 B at data +48/+72/+96 (ch1, ch2, combined) with SEF ×0.01 at b+2,
+  BIS ×0.1 at b+6, TOTPOW ×0.01 at b+12, EMG ×0.01 at b+14, SQI ×0.1 at b+16;
+  SR, BISBIT, impedances and flags still unconfirmed. Decoder: `src/protocols/bis_binary.py`;
   check against `.vital`: `src/analysis/vital_correlator.py`; notes in
   `docs/protocolo_bis_binario.md`. The user keeps `.vital` files in `recordings/`
   (gitignored, on their PC).

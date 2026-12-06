@@ -34,9 +34,12 @@ BIS VISTA ⇄ [1: binario, la Pi es el host] ⇄ Raspberry Pi ⇄ [2: ASCII, la 
 (nombre exacto por confirmar, posiblemente el BIS Advance). La fase 1 empieza por
 auditarlo desde cero (fase 1.0). Resultados:
 - en ASCII habla solo a 9600 8N1, una línea cada 5 s, sin EEG;
-- en binario calla hasta que un host le pide datos, y **VitalRecorder lo lee con
-  la curva de EEG**. Así que el binario del modelo nuevo es el que aprenderemos
-  observando a VitalRecorder, y el que la Pi emulará en el puerto 3.
+- en binario emite solo a 57600 8N1, y **VitalRecorder lo lee con la curva de
+  EEG** sin enviarle nada. Así que el binario del modelo nuevo es el que la Pi
+  leerá en el puerto 1 y reenviará en el puerto 3;
+- comparado con el `.vital`, la EEG está decodificada exacta (2 canales a 128 Hz,
+  0,05 µV por cuenta) y también BIS, SQI, EMG, SEF y TOTPOW. Faltan SR, BISBIT,
+  impedancias y banderas (`docs/protocolo_bis_binario.md`).
 
 Los protocolos no son públicos. Los aprendemos solo con el PC y el BIS:
 
@@ -291,7 +294,7 @@ directa.
 
 | Decisión | Se resuelve en |
 | :--- | :--- |
-| Modelo nuevo: ¿qué salidas tiene, habla solo y lo soporta VitalRecorder? Primer resultado: en su modo actual emite texto por sí solo a 9600 8N1, una línea de 329 bytes cada 5 s, sin EEG (`docs/protocolo_bis_ascii.md`) | Fase 1.0 |
+| Modelo nuevo: ¿qué salidas tiene, habla solo y lo soporta VitalRecorder? Resultado: ASCII solo a 9600 8N1, una línea de 329 bytes cada 5 s, sin EEG; binario solo a 57600 8N1 con EEG, y VitalRecorder lo trata como un BIS VISTA (`docs/protocolo_bis_ascii.md`, `docs/protocolo_bis_binario.md`). Queda saber qué es cada campo de la línea ASCII respecto al binario | Fase 1.0 |
 | Modelo nuevo: ¿su ASCII es el mismo que el del BIS VISTA que lee Masimo? | Fase 1.0 y Masimo |
 | ¿El BIS emite ASCII por sí solo o espera una petición? Modelo nuevo: por sí solo | Fase 1 |
 | ¿En qué modo binario recibe VitalRecorder la curva? | Fase 1 |
