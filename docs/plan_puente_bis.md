@@ -92,7 +92,8 @@ puerto serie tiene que ir aislado.
 
 | Herramienta | Uso |
 | :--- | :--- |
-| `bis_bridge` | El traductor, puertos 1 y 3: escucha el binario del BIS y reenvía las tramas a VitalRecorder; reabre los puertos solo, muestra los últimos valores y graba (`docs/traductor_bis.md`) |
+| `bis_bridge` | El traductor: escucha el binario del BIS (puerto 1), emula el ASCII hacia Masimo (puerto 2) y reenvía las tramas a VitalRecorder (puerto 3); reabre los puertos solo, muestra los últimos valores y graba (`docs/traductor_bis.md`) |
+| `bis_ascii` | Construye la línea ASCII del BIS a partir del binario y resume una captura ASCII (formato, periodo, rango de cada campo) para comparar la real con la emulada |
 | `vital_correlator` | Compara la captura decodificada con el `.vital`: escala de la EEG y qué campo es cada valor (BIS, SQI, EMG, SR, SEF…) |
 | `bis_binary` | Decodificador del binario del BIS: tramas, checksum, tipos, onda de EEG y campos (`docs/protocolo_bis_binario.md`) |
 | `passive_probe` | Escucha un puerto a todas las velocidades y formatos sin enviar nada, y dice si el equipo habla solo, a qué velocidad, en texto o binario, con qué ráfagas y cabecera |
@@ -114,7 +115,6 @@ puerto serie tiene que ir aislado.
 
 | Herramienta | Fase | Qué hace |
 | :--- | :--- | :--- |
-| Emulador ASCII (puerto 2) | 3 | Genera la salida ASCII del BIS, validada contra las capturas reales |
 | Simulador de BIS | 3 | Reproduce sesiones grabadas para probar la Pi sin monitor |
 | Servicio del traductor | 4 | systemd, watchdog, modo "pasar tal cual", registro e imagen de solo lectura |
 

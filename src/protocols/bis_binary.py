@@ -23,17 +23,21 @@ Waveform data (detected, not assumed): u16 channels, u16 sample rate, then
 int16 samples interleaved by channel.
 
 Input: the raw device-to-host bytes (`<prefix>_D2H.bin` from usbpcap_conversation,
-`<prefix>_<NAME>.bin` from serial_tap) or a `_timeline.csv` from either tool, which
-also gives each frame its time.
+`<prefix>_<NAME>.bin` from serial_tap), a `_timeline.csv` from either tool, the
+USBPcap `.pcapng` itself, or a `_frames.csv` (this tool's or bis_bridge's
+recording); all but the .bin also give each frame its time.
 
 Outputs, for a given prefix:
   <prefix>_frames.csv            one row per frame: time, seq, type, checksum ok, hex
   <prefix>_wave_<type>.csv       waveform samples per channel (raw counts)
+  <prefix>_processed.csv         type 0x34 by field name, one column per field and block
   <prefix>_fields_<type>.csv     other types: every int16 of the data, one row per frame
   <prefix>_decoded.json          summary
 
 Usage:
   python -m src.protocols.bis_binary dumps/vr_binario_timeline.csv [prefix] [--show 2]
+  python -m src.protocols.bis_binary dumps/vr_binario3.pcapng
+  python -m src.protocols.bis_binary dumps/bridge1_frames.csv       (a bis_bridge recording)
 """
 import argparse
 import bisect
@@ -254,20 +258,51 @@ PROCESSED_FIELDS = (
 )
 
 
+HEX_FIELDS = {"bisbit?": 4, "artf?": 8}     # shown in hex, with this many digits
+
+
+def processed_raw(data: bytes) -> List[Dict[str, int]]:
+    """The three blocks of a type 0x34 frame as raw integers (0x8000 = -32768 included)."""
+    return [{name: struct.unpack_from(fmt, data, base + offset)[0]
+             for offset, name, fmt, _ in PROCESSED_FIELDS} for base in PROCESSED_BLOCKS]
+
+
 def processed_values(data: bytes) -> List[Dict[str, Optional[float]]]:
     """The three blocks of a type 0x34 frame as dicts; None where the monitor
     sends 0x8000 (no data). Fields without a known scale are raw integers."""
     blocks = []
-    for base in PROCESSED_BLOCKS:
+    for raw in processed_raw(data):
         block: Dict[str, Optional[float]] = {}
-        for offset, name, fmt, scale in PROCESSED_FIELDS:
-            value = struct.unpack_from(fmt, data, base + offset)[0]
+        for _, name, fmt, scale in PROCESSED_FIELDS:
+            value = raw[name]
             if fmt == "<h" and value == NO_DATA:
                 block[name] = None
             else:
                 block[name] = round(value * scale, 3) if scale else value
         blocks.append(block)
     return blocks
+
+
+def processed_ranges(frames: List[Frame]) -> List[Dict[str, str]]:
+    """For each block, what every field took over the frames: a range, or the
+    distinct values in hex for flag fields; "no data" when always 0x8000."""
+    blocks = [processed_values(f.data) for f in frames if len(f.data) >= 120]
+    out = []
+    for k in range(len(PROCESSED_BLOCKS)):
+        ranges = {}
+        for _, name, _, _ in PROCESSED_FIELDS:
+            values = [b[k][name] for b in blocks if b[k][name] is not None]
+            if not values:
+                ranges[name] = "no data"
+            elif name in HEX_FIELDS:
+                distinct = sorted(set(values))
+                shown = " ".join(f"{v:0{HEX_FIELDS[name]}x}" for v in distinct[:8])
+                ranges[name] = shown + (f" (+{len(distinct) - 8} more)" if len(distinct) > 8 else "")
+            else:
+                lo, hi = min(values), max(values)
+                ranges[name] = f"{lo:g}" if lo == hi else f"{lo:g}..{hi:g}"
+        out.append(ranges)
+    return out
 
 
 def seq_gaps(seqs: List[int]) -> int:
@@ -277,8 +312,28 @@ def seq_gaps(seqs: List[int]) -> int:
 # ---------------------------------------------------------------- input
 
 def load_stream(path: str, direction: Optional[str] = None) -> Tuple[bytes, Optional[List[Tuple[int, float]]]]:
-    """Raw bytes, plus (offset, time) of each chunk when the input is a timeline CSV."""
-    if not path.lower().endswith(".csv"):
+    """Raw bytes, plus (offset, time) of each chunk when the input has times: a
+    timeline CSV, a _frames.csv (from this tool or bis_bridge) or a USBPcap capture."""
+    lower = path.lower()
+    if lower.endswith((".pcapng", ".pcap")):
+        from src.acquisition.usbpcap_conversation import extract_conversation
+        with open(path, "rb") as f:
+            conv = extract_conversation(f.read())
+        t0 = conv.summary["t0"]
+        stream, times = bytearray(), []
+        for m in conv.messages:
+            if m.direction == "D2H" and m.data:
+                times.append((len(stream), m.ts - t0))
+                stream += m.data
+        return bytes(stream), times
+    if lower.endswith("_frames.csv"):
+        stream, times = bytearray(), []
+        with open(path, newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                times.append((len(stream), float(r["t_rel_s"]) if r["t_rel_s"] else 0.0))
+                stream += bytes.fromhex(r["hex"])
+        return bytes(stream), times
+    if not lower.endswith(".csv"):
         with open(path, "rb") as f:
             return f.read(), None
     with open(path, newline="", encoding="utf-8") as f:
@@ -381,6 +436,11 @@ def format_report(result: Dict, show: int = 2) -> str:
             shown = ", ".join(f"{k} {'-' if comb[k] is None else comb[k]}"
                               for k in ("bis", "sqi", "emg", "sef", "totpow", "sr?"))
             out.append(f"  seq {f.seq}: {shown}")
+        out.append("\nProcessed fields over the capture (ch1 | ch2 | combined):")
+        for name, (a, b, c) in zip([n for _, n, _, _ in PROCESSED_FIELDS],
+                                   zip(*[[r[n] for _, n, _, _ in PROCESSED_FIELDS]
+                                         for r in processed_ranges(processed)])):
+            out.append(f"  {name:<8} {a} | {b} | {c}")
     if show:
         out.append("")
         for mtype, group in by_type.items():
@@ -390,21 +450,22 @@ def format_report(result: Dict, show: int = 2) -> str:
     return "\n".join(out)
 
 
-def write_outputs(result: Dict, prefix: str) -> List[str]:
+def write_outputs(result: Dict, prefix: str, frames_csv: bool = True) -> List[str]:
     directory = os.path.dirname(prefix)
     if directory:
         os.makedirs(directory, exist_ok=True)
     paths = []
     cs = result["checksum"]
-    path = f"{prefix}_frames.csv"
-    with open(path, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["idx", "t_rel_s", "offset", "seq", "type", "length", "checksum_ok", "hex"])
-        for i, fr in enumerate(result["frames"]):
-            w.writerow([i, "" if fr.t is None else f"{fr.t:.6f}", fr.offset, fr.seq,
-                        "" if fr.msg_type is None else f"0x{fr.msg_type:02x}", len(fr.raw),
-                        "" if not cs else int(checksum_ok(fr, cs)), fr.raw.hex(" ")])
-    paths.append(path)
+    if frames_csv:
+        path = f"{prefix}_frames.csv"
+        with open(path, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["idx", "t_rel_s", "offset", "seq", "type", "length", "checksum_ok", "hex"])
+            for i, fr in enumerate(result["frames"]):
+                w.writerow([i, "" if fr.t is None else f"{fr.t:.6f}", fr.offset, fr.seq,
+                            "" if fr.msg_type is None else f"0x{fr.msg_type:02x}", len(fr.raw),
+                            "" if not cs else int(checksum_ok(fr, cs)), fr.raw.hex(" ")])
+        paths.append(path)
 
     by_type = defaultdict(list)
     for fr in result["frames"]:
@@ -456,7 +517,8 @@ def write_outputs(result: Dict, prefix: str) -> List[str]:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Decode the BIS binary stream (frames, checksum, waveform).")
-    parser.add_argument("input", help="_timeline.csv (with times) or raw .bin of device-to-host bytes")
+    parser.add_argument("input", help="_timeline.csv, _frames.csv (also from bis_bridge), .pcapng, "
+                                      "or raw .bin of device-to-host bytes")
     parser.add_argument("prefix", nargs="?", help="output prefix (default: input name without extension)")
     parser.add_argument("--dir", help="timeline direction to decode (default: D2H, or the busiest)")
     parser.add_argument("--show", type=int, default=2, help="frames of each type to print in hex")
@@ -472,8 +534,13 @@ def main(argv=None) -> int:
         return 1
     print(format_report(result, args.show))
     base = os.path.splitext(args.input)[0]
-    prefix = args.prefix or (base[:-len("_timeline")] if base.endswith("_timeline") else base)
-    paths = write_outputs(result, prefix)
+    prefix = args.prefix or base
+    for suffix in ("_timeline", "_frames"):
+        if not args.prefix and base.endswith(suffix):
+            prefix = base[:-len(suffix)]
+    # a _frames.csv given as input is never rewritten (it may be the bridge's recording)
+    rewrite = os.path.abspath(f"{prefix}_frames.csv") != os.path.abspath(args.input)
+    paths = write_outputs(result, prefix, frames_csv=rewrite)
     print("\nWritten:")
     for p in paths:
         print(f"  {p}")

@@ -1,28 +1,29 @@
 # Traductor BIS (`bis_bridge`)
 
-Primera versión del traductor: puertos 1 y 3. El puerto 2 (ASCII hacia Masimo)
-llega después de la sesión ASCII.
-
 | Puerto | Hacia | Qué hace |
 | :--- | :--- | :--- |
 | 1 (`--bis`) | El BIS en modo binario | Solo escucha, a 57600 8N1 con DTR y RTS a 0, como VitalRecorder. No le envía nada nunca |
+| 2 (`--masimo`) | Masimo | Una línea ASCII cada 5 s, a 9600 8N1, con los últimos valores del binario. Nada mientras el BIS calla, como un monitor desconectado |
 | 3 (`--research`) | VitalRecorder en el PC de investigación | Reenvía cada trama con el checksum bien, tal cual y en cuanto llega |
-| 2 | Masimo | Por escribir |
 
-- Si un puerto falla o se desenchufa, lo reabre él solo cada 2 s. Un problema en
-  el puerto 3 nunca para el puerto 1.
+- Si un puerto falla o se desenchufa, lo reabre él solo cada 2 s. Los puertos 2
+  y 3 se escriben desde hilos propios: un problema en ellos nunca para el
+  puerto 1.
+- Lo que llegue por los puertos 2 o 3 (si Masimo o VitalRecorder envían algo) se
+  cuenta y se avisa, y nunca se reenvía al BIS.
 - Solo reenvía tramas completas, así que tras una reconexión VitalRecorder nunca
   recibe media trama.
 - Cada 5 s escribe una línea con los últimos valores y los contadores:
 
   ```
-  23:18:09  BIS 89.7  SQI 21.4  EMG 46.4  SEF 19.8  SR? 0.0 | in 862 B/s, EEG 8.0/s, values 1.0/s, bad 0 | port 3 open: 34 sent, 0 not sent
+  23:18:09  BIS 89.7  SQI 21.4  EMG 46.4  SEF 19.8  SR? 0.0 | in 862 B/s, EEG 8.0/s, values 1.0/s, bad 0 | port 2 open: 3 lines, 0 skipped | port 3 open: 34 sent, 0 not sent
   ```
 
   `bad` cuenta las tramas con el checksum mal (descartadas).
 - Con `--record` guarda `<prefijo>_frames.csv` y `_summary.json` en el formato de
   `bis_binary`, así que `vital_correlator` puede comparar la grabación del
-  traductor con un `.vital`.
+  traductor con un `.vital`, y `bis_binary` puede decodificarla:
+  `py -m src.protocols.bis_binary dumps\puente1_frames.csv`.
 
 El mismo código funciona en Windows y en la Pi; solo necesita `pyserial`.
 
@@ -37,6 +38,13 @@ py -m src.bridge.bis_bridge --bis COM3 --record
 
 **Bien si** la línea de estado da unos 862 B/s, EEG 8/s, values 1/s, `bad 0`, y
 el BIS, SQI y EMG que se ven en la pantalla del monitor. Ctrl+C para parar.
+
+Para ver qué valores toman los campos sin confirmar (impedancia, banderas,
+BISBIT) y compararlos con los del ASCII:
+
+```
+py -m src.protocols.bis_binary dumps\bridge_AAAAMMDD_HHMMSS_frames.csv --show 0
+```
 
 ## Prueba 2: puerto 3 hacia VitalRecorder
 
@@ -79,6 +87,33 @@ Si VitalRecorder no muestra nada, mirar en el resumen final del traductor:
   PC`). No se reenvían al BIS;
 - si hubo tramas sin enviar (`not sent`).
 
+## Prueba 3: puerto 2, el ASCII emulado
+
+Con dos adaptadores y el null-modem entre ellos, como en la prueba 2: el
+traductor escribe el ASCII en COM4 y `serial_tap` lo graba en COM5, como si
+fuera Masimo:
+
+```
+py -m src.bridge.bis_bridge --bis COM3 --masimo COM4
+```
+
+En otra ventana:
+
+```
+py -m src.acquisition.serial_tap COM5 --baud 9600 --names MASIMO --echo --prefix dumps\ascii_emulado
+```
+
+Comparar con el ASCII real del monitor:
+
+```
+py -m src.protocols.bis_ascii dumps\ascii_emulado_timeline.csv
+py -m src.protocols.bis_ascii dumps\ascii2_timeline.csv
+```
+
+**Bien si** los dos dan 329 bytes, final `0d 0a 00`, una línea cada 5 s, la
+misma cabecera y valores parecidos. La fecha es la del PC o la Pi, no la del
+monitor.
+
 ## En la Pi
 
 Lo mismo, con los nombres de puerto de la Pi. Por ejemplo, con el puerto 3 de la
@@ -90,9 +125,9 @@ python -m src.bridge.bis_bridge --bis /dev/ttyUSB0 --research /dev/ttyUSB1 --rec
 
 ## Pendiente
 
-- Puerto 2: emulador ASCII hacia Masimo, a partir de los últimos valores (tipo
-  0x34). El orden de los campos de cada bloque de la línea ASCII coincide con el
-  de los bloques binarios; falta confirmar la cabecera de la línea (DSC, PIC,
-  filtros, alarmas) y el byte final.
-- Qué enviar a Masimo cuando el BIS calla o se desconecta.
+- Puerto 2: la cabecera de la línea (DSC, PIC, filtros, alarmas) va fija con los
+  valores de nuestro monitor; no sabemos de dónde sacarla del binario.
+- Qué envía el monitor en ASCII sin sensor o durante el chequeo de impedancias.
+  El traductor envía lo que diga el binario (`0x8000` → `0.0`).
+- Si Masimo acepta el ASCII emulado: solo con un Masimo delante.
 - Servicio systemd y nombres fijos de los puertos en la Pi (fase 4).

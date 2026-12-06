@@ -131,6 +131,28 @@ class TestBisBinary(unittest.TestCase):
             self.assertEqual((row["bis_comb"], row["bis_ch2"]), ("89.5", ""))
         self.assertIn("bis 89.5, sqi 21.4", bb.format_report(bb.decode(stream)))
 
+    def test_frames_csv_input_is_read_not_rewritten(self):
+        def block(sef, bis, imped, artf):
+            return struct.pack("<hhHhhhhhhHI", 0, sef, 0x00a1, bis, 0, 0, 5910, 4430, 718, imped, artf)
+        empty = struct.pack("<hhHhhhhhhHI", *([-32768] * 2), 0x8000, *([-32768] * 6), 8, 8)
+        frames = [frame(k, 0x34, bytes(48) + block(2140, 969 + k, 12, 0x80 * k) + empty
+                        + block(2140, 969 + k, 0, 0x80 * k)) for k in range(3)]
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = os.path.join(tmp, "bridge1")
+            bb.write_outputs(bb.decode(b"".join(frames), [(0, 0.0), (142, 1.0), (284, 2.0)]), prefix)
+            with open(prefix + "_frames.csv", "rb") as f:
+                before = f.read()
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(bb.main([prefix + "_frames.csv", "--show", "0"]), 0)
+            with open(prefix + "_frames.csv", "rb") as f:
+                self.assertEqual(f.read(), before)
+            self.assertTrue(os.path.exists(prefix + "_processed.csv"))
+        text = out.getvalue()
+        self.assertIn("bis      96.9..97.1 | no data | 96.9..97.1", text)
+        self.assertIn("bisbit?  00a1 | 8000 | 00a1", text)
+        self.assertIn("imped?   12 | 8 | 0", text)
+        self.assertIn("artf?    00000000 00000080 00000100 | 00000008 | 00000000 00000080 00000100", text)
+
     def test_missing_input(self):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(bb.main(["nope_timeline.csv"]), 1)

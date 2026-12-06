@@ -1,4 +1,5 @@
 import csv
+import datetime
 import io
 import json
 import os
@@ -20,6 +21,7 @@ from test_bis_binary import eeg_frame, frame
 from src.acquisition.serial_tap import PortSpec
 from src.analysis import vital_correlator as vc
 from src.bridge import bis_bridge as bb
+from src.protocols import bis_ascii
 
 
 def block(sef, bis, totpow, emg, sqi, imped=10):
@@ -164,15 +166,17 @@ class TestBridge(unittest.TestCase):
         bis_serial = FakeSerial([b"".join(frames[:5]), corrupt(frames[5]), b"".join(frames[6:])])
         out = FakeSerial()
         bis = bb.Port("1", PortSpec("BIS", "COM3", 57600), opener=lambda s: bis_serial, report=lambda l: None)
-        research = bb.Port("3", PortSpec("R", "COM4", 57600), opener=lambda s: out, report=lambda l: None)
+        research = bb.Output(bb.Port("3", PortSpec("R", "COM4", 57600), opener=lambda s: out,
+                                     report=lambda l: None))
         bridge = bb.Bridge(bis, research, clock=clock, report=lambda l: None)
         for _ in range(3):
             clock.now += 1
             bridge.step()
+        research.pump()
         good = frames[:5] + frames[6:]
         self.assertEqual(bytes(out.written), b"".join(good))
         self.assertEqual(bis_serial.written, b"")                  # nothing is ever sent to the BIS
-        self.assertEqual((bridge.forwarded, bridge.reader.bad_checksum), (len(good), 1))
+        self.assertEqual((research.sent, bridge.reader.bad_checksum), (len(good), 1))
         self.assertEqual(bridge.latest["bis"], 89.6)
         self.assertIsNone(bridge.latest_blocks[1]["bis"])
         line = bridge.status_line()
@@ -181,6 +185,38 @@ class TestBridge(unittest.TestCase):
         self.assertIn("port 3 open: 17 sent", line)
         clock.now += 10
         self.assertIn("no frames from the BIS for", bridge.status_line())
+
+    def test_ascii_line_every_period_and_none_while_silent(self):
+        clock = Clock()
+        frames = stream(1)
+        bis_serial = FakeSerial([b"".join(frames), values_frame(20, 897)])
+        out = FakeSerial()
+        bis = bb.Port("1", PortSpec("BIS", "COM3", 57600), opener=lambda s: bis_serial, report=lambda l: None)
+        masimo = bb.Output(bb.Port("2", PortSpec("M", "COM4", 9600), opener=lambda s: out, report=lambda l: None))
+        bridge = bb.Bridge(bis, masimo=masimo, clock=clock, report=lambda l: None,
+                           wallclock=lambda: datetime.datetime(2026, 1, 1, 0, 30, 20))
+        for t in (1, 4.9):                         # values frames at 1 s and 4.9 s
+            clock.now = t
+            bridge.step()
+        masimo.pump()
+        self.assertEqual(out.written, b"")         # first line at 5 s
+        clock.now = 5.0
+        bridge.step()
+        masimo.pump()
+        line = bytes(out.written)
+        self.assertEqual(len(line), 329)
+        parsed = bis_ascii.parse_line(line)
+        self.assertEqual(parsed["time"], "01/01/2026 00:30:20")
+        self.assertEqual([parsed["blocks"][2][k] for k in ("sef", "bisbit", "bis", "totpow", "emg", "sqi")],
+                         ["19.8", "00db", "89.7", "63.9", "46.4", "21.4"])
+        self.assertEqual((parsed["blocks"][1]["bis"], parsed["blocks"][1]["bisbit"]), ("0.0", "8000"))
+        self.assertTrue(line.endswith(b"|\r\n\x00"))
+        clock.now = 10.0                           # no frames since 4.9 s: the BIS is silent
+        bridge.step()
+        masimo.pump()
+        self.assertEqual(len(out.written), 329)
+        self.assertEqual(bridge.lines_skipped, 1)
+        self.assertIn("port 2 open: 1 lines, 1 skipped", bridge.status_line())
 
 
 class TestBridgeOnPty(unittest.TestCase):
@@ -244,18 +280,36 @@ class TestBridgeOnPty(unittest.TestCase):
             self.assertEqual(len(list(csv.DictReader(f))), len(frames))
         self.assertIn(f"Port 3: 0 frames sent, {len(frames)} not sent", text)
 
+    def test_ascii_on_port_2(self):
+        masimo = PtyPort()
+        try:
+            feed = stream(3)
+            rc, text = self.run_bridge(["--bis", self.bis.path, "--masimo", masimo.path, "--seconds", "1.6",
+                                        "--ascii-period", "0.5", "--status", "0"], feed)
+            self.assertEqual(rc, 0, text)
+            data = masimo.read_until(329 * 2)
+        finally:
+            masimo.close()
+        lines = bis_ascii.split_lines(data)
+        self.assertGreaterEqual(len(lines), 2, text)
+        for _, line in lines:
+            self.assertEqual(len(line), 329)
+            self.assertEqual(bis_ascii.rebuild(line), line)
+        self.assertIn(bis_ascii.parse_line(lines[0][1])["blocks"][0]["bis"], ("89.5", "89.6", "89.7"))
+        self.assertIn("ASCII lines sent", text)
+
     def test_bytes_from_the_research_pc_are_reported_not_forwarded(self):
-        self.research.write(b"\x01\x02")
         threading.Timer(0.5, self.research.write, args=(b"\x05\x06",)).start()
         rc, text = self.run_bridge(["--bis", self.bis.path, "--research", self.research.path,
                                     "--seconds", "1", "--status", "0"], stream(1))
         self.assertEqual(rc, 0, text)
-        self.assertIn("the research PC sent bytes", text)
+        self.assertIn("port 3 (research): received bytes (not forwarded to the BIS): 05 06", text)
         self.assertEqual(self.bis.read(timeout=0.2), b"")
 
     def test_same_port_twice(self):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(bb.main(["--bis", "COM3", "--research", "COM3"]), 2)
+            self.assertEqual(bb.main(["--bis", "COM3", "--masimo", "COM4", "--research", "COM4"]), 2)
         self.assertIn("must be different", out.getvalue())
 
 

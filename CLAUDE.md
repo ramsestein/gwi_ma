@@ -25,10 +25,13 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   3 blocks of 24 B at data +48/+72/+96 (ch1, ch2, combined) with SEF ×0.01 at b+2,
   BIS ×0.1 at b+6, TOTPOW ×0.01 at b+12, EMG ×0.01 at b+14, SQI ×0.1 at b+16;
   SR, BISBIT, impedances and flags still unconfirmed.
-- Translator, first version: `src/bridge/bis_bridge.py` (port 1 listens to the BIS,
-  port 3 forwards checksum-valid frames to VitalRecorder, ports reopen on their
-  own, `--record` writes bis_binary's `_frames.csv`). Port 2 (ASCII to Masimo)
-  still to write. Usage and bench tests: `docs/traductor_bis.md`. Decoder: `src/protocols/bis_binary.py`;
+- ASCII line ends in CR LF NUL; each ASCII block is the binary block printed
+  (`src/protocols/bis_ascii.py` builds it and rebuilds real lines byte for byte).
+- Translator: `src/bridge/bis_bridge.py`. Port 1 listens to the BIS; port 2 sends
+  one ASCII line every 5 s from the latest 0x34 values (none while the BIS is
+  silent); port 3 forwards checksum-valid frames to VitalRecorder. Ports 2/3 run
+  in their own threads and all ports reopen on their own; `--record` writes
+  bis_binary's `_frames.csv`. Usage and bench tests: `docs/traductor_bis.md`. Decoder: `src/protocols/bis_binary.py`;
   check against `.vital`: `src/analysis/vital_correlator.py`; notes in
   `docs/protocolo_bis_binario.md`. The user keeps `.vital` files in `recordings/`
   (gitignored, on their PC).

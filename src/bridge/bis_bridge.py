@@ -1,34 +1,40 @@
 """
-BIS bridge: reads the BIS binary stream on port 1 and serves it on the others.
+BIS bridge: reads the BIS binary stream on port 1 and serves the other ports.
 
   port 1 (--bis)       the BIS in binary mode, 57600 8N1, DTR and RTS off as
                        VitalRecorder opens it. Only listened to: the monitor
                        streams on its own. Nothing is ever sent to it.
+  port 2 (--masimo)    the BIS ASCII output, 9600 8N1: one line every 5 s built
+                       from the latest processed values (bis_ascii). Nothing
+                       while the BIS is silent, like a disconnected monitor.
   port 3 (--research)  every frame with a right checksum, forwarded as it
                        arrives, so VitalRecorder on the research PC sees a BIS.
-  port 2 (Masimo)      the ASCII emulator, still to write.
 
-Each port reopens on its own after an error or an unplug, and a problem on
-port 3 never stops port 1. Only complete frames are forwarded, so after a
-reconnection VitalRecorder never gets half a frame.
+Each port reopens on its own after an error or an unplug. Ports 2 and 3 are
+written from their own threads, so a problem on either never stops port 1.
+Only complete frames are forwarded, so after a reconnection VitalRecorder never
+gets half a frame. Bytes that arrive on ports 2 or 3 are counted and reported,
+never forwarded to the BIS.
 
 Every --status seconds it prints the latest values (BIS, SQI, EMG, SEF, SR),
-frame rates and errors. With --record it also writes, in the format of
-bis_binary, so that vital_correlator can compare it with a .vital:
+frame rates and counters. With --record it also writes, in the format of
+bis_binary, so that vital_correlator and bis_binary can read it:
   <prefix>_frames.csv     one row per frame from the BIS: time, seq, type, hex
   <prefix>_summary.json   start time (t0), ports, counters
 
 Runs on Windows (COM3) and on the Pi (/dev/ttyUSB0); needs only pyserial.
 
 Usage:
-  python -m src.bridge.bis_bridge --bis COM3 [--research COM4]
-      [--record [PREFIX]] [--status 5] [--seconds N] [--baud 57600]
+  python -m src.bridge.bis_bridge --bis COM3 [--masimo COM4] [--research COM5]
+      [--record [PREFIX]] [--status 5] [--seconds N] [--ascii-period 5]
+      [--baud 57600] [--masimo-baud 9600]
 """
 import argparse
 import csv
 import datetime
 import json
 import os
+import queue
 import struct
 import sys
 import threading
@@ -39,10 +45,12 @@ from typing import Callable, List, Optional
 import serial
 
 from src.acquisition.serial_tap import PortSpec, open_port
+from src.protocols.bis_ascii import build_line
 from src.protocols.bis_binary import (HEADER, SYNC, TRAILER, TYPE_EEG, TYPE_PROCESSED,
-                                      Frame, processed_values)
+                                      Frame, processed_raw, processed_values)
 
 BIS_BAUD = 57600
+ASCII_BAUD = 9600
 MAX_LENGTH = 1024        # longest payload accepted; the BIS sends 80 and 134 bytes
 STALE_S = 3.0            # without frames for longer than this, the BIS counts as silent
 WRITE_TIMEOUT_S = 0.5
@@ -248,6 +256,73 @@ class Recorder:
         self.write_summary(counters)
 
 
+# ---------------------------------------------------------------- output ports
+
+class Output:
+    """An output port served from its own thread, so a slow, stuck or missing
+    port never holds up the reading of the BIS. What arrives on it is counted and
+    reported once, and never forwarded to the BIS."""
+
+    def __init__(self, port: Port, maxsize: int = 256, report: Callable[[str], None] = print):
+        self.port = port
+        self.report = report
+        self.queue: "queue.Queue[bytes]" = queue.Queue(maxsize)
+        self.sent = 0
+        self.not_sent = 0
+        self.received = 0
+        self.received_head = b""
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def send(self, data: bytes) -> None:
+        try:
+            self.queue.put_nowait(data)
+        except queue.Full:
+            self.not_sent += 1
+
+    def pump(self, wait: float = 0.0) -> None:
+        """One pass: write everything queued, then read what has arrived."""
+        try:
+            data = self.queue.get(timeout=wait) if wait else self.queue.get_nowait()
+        except queue.Empty:
+            data = None
+        while data is not None:
+            if self.port.write(data):
+                self.sent += 1
+            else:
+                self.not_sent += 1
+            try:
+                data = self.queue.get_nowait()
+            except queue.Empty:
+                data = None
+        back = self.port.drain()
+        if back:
+            if not self.received:
+                self.report(f"{self.port.label}: received bytes (not forwarded to the BIS): {back[:16].hex(' ')}")
+            self.received += len(back)
+            self.received_head = (self.received_head + back)[:64]
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            self.pump(0.05)
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._loop, name=self.port.label, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+        self.pump()
+        self.port.close()
+
+    def counters(self) -> dict:
+        return {"device": self.port.spec.device, "sent": self.sent, "not_sent": self.not_sent,
+                "errors": self.port.errors, "reopens": self.port.reopens,
+                "bytes_received": self.received, "received_head": self.received_head.hex(" ")}
+
+
 # ---------------------------------------------------------------- the bridge
 
 def _value(v, digits: int = 1) -> str:
@@ -256,25 +331,29 @@ def _value(v, digits: int = 1) -> str:
 
 class Bridge:
 
-    def __init__(self, bis: Port, research: Optional[Port] = None, recorder: Optional[Recorder] = None,
-                 clock: Callable[[], float] = time.monotonic, report: Callable[[str], None] = print):
+    def __init__(self, bis: Port, research: Optional[Output] = None, masimo: Optional[Output] = None,
+                 recorder: Optional[Recorder] = None, ascii_period: float = 5.0,
+                 clock: Callable[[], float] = time.monotonic, report: Callable[[str], None] = print,
+                 wallclock: Callable[[], datetime.datetime] = datetime.datetime.now):
         self.bis = bis
         self.research = research
+        self.masimo = masimo
         self.recorder = recorder
+        self.ascii_period = ascii_period
         self.clock = clock
         self.report = report
+        self.wallclock = wallclock
         self.reader = FrameReader()
         self.start = clock()
         self.bytes_in = 0
         self.types: Counter = Counter()
-        self.forwarded = 0
-        self.not_forwarded = 0
-        self.from_research = 0
-        self.research_head = b""
-        self.latest: Optional[dict] = None     # combined block of the last processed-values frame
-        self.latest_blocks: Optional[list] = None
+        self.latest: Optional[dict] = None          # combined block of the last processed-values frame
+        self.latest_blocks: Optional[list] = None   # the three blocks, scaled
+        self.latest_raw: Optional[list] = None      # the three blocks, raw, for the ASCII line
         self.latest_t: Optional[float] = None
         self.last_frame_t: Optional[float] = None
+        self.next_line = ascii_period
+        self.lines_skipped = 0                      # ASCII lines not sent: no fresh values
         self._window = (0.0, 0, Counter())          # for the rates in the status line
 
     def elapsed(self) -> float:
@@ -285,16 +364,31 @@ class Bridge:
         self.types[mtype] += 1
         self.last_frame_t = frame.t
         if self.research is not None:
-            if self.research.write(frame.raw):
-                self.forwarded += 1
-            else:
-                self.not_forwarded += 1
+            self.research.send(frame.raw)
         if mtype == TYPE_PROCESSED and len(frame.data) >= 120:
+            self.latest_raw = processed_raw(frame.data)
             self.latest_blocks = processed_values(frame.data)
             self.latest = self.latest_blocks[2]
             self.latest_t = frame.t
         if self.recorder is not None:
             self.recorder.add(frame)
+
+    def ascii_tick(self) -> None:
+        """Port 2: one line every ascii_period from the latest values, as the
+        monitor does in ASCII mode. Nothing while the BIS is silent, as a
+        disconnected monitor."""
+        if self.masimo is None:
+            return
+        now = self.elapsed()
+        if now < self.next_line:
+            return
+        self.next_line += self.ascii_period
+        if self.next_line <= now:
+            self.next_line = now + self.ascii_period
+        if self.latest_raw is not None and now - self.latest_t <= STALE_S:
+            self.masimo.send(build_line(self.latest_raw, self.wallclock()))
+        else:
+            self.lines_skipped += 1
 
     def step(self) -> None:
         data = self.bis.read()
@@ -304,13 +398,7 @@ class Bridge:
                 self.handle(frame)
         elif not self.bis.is_open:
             time.sleep(0.05)
-        if self.research is not None:
-            back = self.research.drain()
-            if back:
-                if not self.from_research:
-                    self.report(f"port 3: the research PC sent bytes (not forwarded to the BIS): {back[:16].hex(' ')}")
-                self.from_research += len(back)
-                self.research_head = (self.research_head + back)[:64]
+        self.ascii_tick()
 
     def status_line(self) -> str:
         now = self.elapsed()
@@ -336,9 +424,12 @@ class Bridge:
                     f"SEF {_value(v['sef'])}  SR? {_value(v['sr?'])}")
         line = (f"{clock}  {head} | in {rate:.0f} B/s, EEG {eeg:.1f}/s, values {values:.1f}/s, "
                 f"bad {self.reader.bad_checksum}")
+        if self.masimo is not None:
+            state = "open" if self.masimo.port.is_open else "closed"
+            line += f" | port 2 {state}: {self.masimo.sent} lines, {self.lines_skipped} skipped"
         if self.research is not None:
-            state = "open" if self.research.is_open else "closed"
-            line += f" | port 3 {state}: {self.forwarded} sent, {self.not_forwarded} not sent"
+            state = "open" if self.research.port.is_open else "closed"
+            line += f" | port 3 {state}: {self.research.sent} sent, {self.research.not_sent} not sent"
         return line
 
     def counters(self) -> dict:
@@ -349,11 +440,10 @@ class Bridge:
                                                                                        key=lambda kv: kv[0] or 0)},
                "bis_port": {"device": self.bis.spec.device, "errors": self.bis.errors,
                             "reopens": self.bis.reopens}}
+        if self.masimo is not None:
+            out["masimo_port"] = {**self.masimo.counters(), "lines_skipped": self.lines_skipped}
         if self.research is not None:
-            out["research_port"] = {"device": self.research.spec.device, "forwarded": self.forwarded,
-                                    "not_forwarded": self.not_forwarded, "errors": self.research.errors,
-                                    "reopens": self.research.reopens, "bytes_received": self.from_research,
-                                    "received_head": self.research_head.hex(" ")}
+            out["research_port"] = self.research.counters()
         if self.latest is not None:
             out["latest_values"] = self.latest
         return out
@@ -361,6 +451,9 @@ class Bridge:
     def run(self, seconds: Optional[float] = None, status_s: float = 5.0,
             stop: Optional[threading.Event] = None) -> dict:
         stop = stop or threading.Event()
+        outputs = [o for o in (self.masimo, self.research) if o is not None]
+        for o in outputs:
+            o.start()
         next_status = self.elapsed() + status_s if status_s else None
         try:
             while not stop.is_set():
@@ -375,18 +468,23 @@ class Bridge:
             pass
         finally:
             self.bis.close()
-            if self.research is not None:
-                self.research.close()
+            for o in outputs:
+                o.stop()
             if self.recorder is not None:
                 self.recorder.close(self.counters())
         return self.counters()
 
 
 def main(argv=None, opener: Callable = open_port, stop: Optional[threading.Event] = None) -> int:
-    parser = argparse.ArgumentParser(description="BIS bridge: BIS binary on port 1, forwarded to port 3.")
+    parser = argparse.ArgumentParser(description="BIS bridge: BIS binary on port 1, ASCII on port 2, "
+                                                 "binary forwarded on port 3.")
     parser.add_argument("--bis", required=True, help="port 1, the BIS in binary mode (COM3, /dev/ttyUSB0)")
+    parser.add_argument("--masimo", help="port 2, the BIS ASCII output towards Masimo")
     parser.add_argument("--research", help="port 3, towards VitalRecorder on the research PC")
     parser.add_argument("--baud", type=int, default=BIS_BAUD, help=f"baud rate of ports 1 and 3 (default {BIS_BAUD})")
+    parser.add_argument("--masimo-baud", type=int, default=ASCII_BAUD,
+                        help=f"baud rate of port 2 (default {ASCII_BAUD})")
+    parser.add_argument("--ascii-period", type=float, default=5.0, help="seconds between ASCII lines (default 5)")
     parser.add_argument("--record", nargs="?", const="auto",
                         help="write <prefix>_frames.csv and _summary.json (default prefix dumps/bridge_<date>_<time>)")
     parser.add_argument("--status", type=float, default=5.0, help="seconds between status lines (0: none)")
@@ -394,8 +492,9 @@ def main(argv=None, opener: Callable = open_port, stop: Optional[threading.Event
     parser.add_argument("--retry", type=float, default=2.0, help="seconds between attempts to reopen a port")
     args = parser.parse_args(argv)
 
-    if args.research and os.path.normcase(args.research) == os.path.normcase(args.bis):
-        print("Port 1 and port 3 must be different ports.")
+    given = [p for p in (args.bis, args.masimo, args.research) if p]
+    if len({os.path.normcase(p) for p in given}) != len(given):
+        print("Ports 1, 2 and 3 must be different ports.")
         return 2
 
     def report(line: str) -> None:
@@ -403,28 +502,39 @@ def main(argv=None, opener: Callable = open_port, stop: Optional[threading.Event
 
     bis = Port("port 1 (BIS)", PortSpec("BIS", args.bis, args.baud, dtr=False, rts=False),
                opener=opener, retry_s=args.retry, report=report)
-    research = None
+    masimo = research = None
+    if args.masimo:
+        masimo = Output(Port("port 2 (Masimo)", PortSpec("MASIMO", args.masimo, args.masimo_baud),
+                             opener=opener, retry_s=args.retry, report=report), report=report)
     if args.research:
-        research = Port("port 3 (research)", PortSpec("RESEARCH", args.research, args.baud),
-                        opener=opener, retry_s=args.retry, report=report)
-    bridge = Bridge(bis, research, report=report)
+        research = Output(Port("port 3 (research)", PortSpec("RESEARCH", args.research, args.baud),
+                               opener=opener, retry_s=args.retry, report=report), report=report)
+    bridge = Bridge(bis, research, masimo, ascii_period=args.ascii_period, report=report)
     recorder = None
     if args.record:
         prefix = args.record
         if prefix == "auto":
             prefix = os.path.join("dumps", datetime.datetime.now().strftime("bridge_%Y%m%d_%H%M%S"))
-        info = {"bis_port": args.bis, "research_port": args.research, "baud": args.baud}
+        info = {"bis_port": args.bis, "masimo_port": args.masimo, "research_port": args.research,
+                "baud": args.baud}
         recorder = bridge.recorder = Recorder(prefix, time.time() - bridge.elapsed(), info)
         report(f"Recording to {prefix}_frames.csv")
     report("Listening to the BIS (nothing is sent to it). Ctrl+C to stop.")
+    if masimo is not None:
+        report(f"Port 2: one ASCII line every {args.ascii_period:g} s from the latest values; "
+               f"none while the BIS is silent.")
     counters = bridge.run(seconds=args.seconds, status_s=args.status, stop=stop)
 
     types = ", ".join(f"{t} {n}" for t, n in counters["types"].items()) or "none"
     report(f"\nStopped after {counters['seconds']:.0f} s: {counters['bytes_in']} bytes, "
            f"{counters['frames']} frames ({types}), {counters['bad_checksum']} with a bad checksum.")
+    if masimo is not None:
+        mp = counters["masimo_port"]
+        report(f"Port 2: {mp['sent']} ASCII lines sent, {mp['not_sent']} not sent, "
+               f"{mp['lines_skipped']} skipped (no fresh values), {mp['bytes_received']} bytes received.")
     if research is not None:
         rp = counters["research_port"]
-        report(f"Port 3: {rp['forwarded']} frames sent, {rp['not_forwarded']} not sent, "
+        report(f"Port 3: {rp['sent']} frames sent, {rp['not_sent']} not sent, "
                f"{rp['bytes_received']} bytes received from the research PC.")
     if recorder is not None:
         report(f"Saved {recorder.prefix}_frames.csv and _summary.json")
