@@ -118,6 +118,7 @@ class TestSerialTap(unittest.TestCase):
     def test_text_lines_for_echo(self):
         self.assertEqual(st.text_lines(b"12/06/2026 23:11:43|  10|On  \r\nTIME|DSC\r\n"),
                          ["12/06/2026 23:11:43|  10|On  ", "TIME|DSC"])
+        self.assertEqual(st.text_lines(b"BIS 45|\r\n\x00"), ["BIS 45|", "<00>"])
         self.assertIsNone(st.text_lines(bytes(range(0, 40))))
         self.assertIsNone(st.text_lines(b""))
 

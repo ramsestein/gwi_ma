@@ -91,7 +91,8 @@ def text_lines(data: bytes) -> Optional[List[str]]:
     if not data or printable < 0.9 * len(data):
         return None
     lines = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n").split(b"\n")
-    return [_ascii(line) for line in lines if line]
+    shown = lambda line: "".join(chr(b) if 32 <= b < 127 else f"<{b:02x}>" for b in line)
+    return [shown(line) for line in lines if line]
 
 
 def _safe_name(name: str) -> str:
