@@ -22,9 +22,14 @@ T0 = 1765062000.0            # absolute start of the synthetic capture
 SCALE = 0.05                 # microvolts per count in the synthetic recording
 
 
+NOISE = np.random.default_rng(5).normal(scale=150, size=(128 * 120, 2))
+
+
 def eeg_value(n):
-    """Two channels: a slow wave and a faster one, in counts."""
-    return (int(800 * math.sin(2 * math.pi * 3 * n / 128)), int(400 * math.sin(2 * math.pi * 11 * n / 128 + 1)))
+    """Two channels in counts: a slow and a faster wave plus noise, so no shift but
+    the right one lines them up (pure sines would repeat every second)."""
+    return (int(800 * math.sin(2 * math.pi * 3 * n / 128) + NOISE[n, 0]),
+            int(400 * math.sin(2 * math.pi * 11 * n / 128 + 1) + NOISE[n, 1]))
 
 
 def bis_at(s):
@@ -35,8 +40,9 @@ def sqi_at(s):
     return float(20 + 3 * s)
 
 
-def build(tmp, seconds=30):
-    """A decoded capture (frames.csv + summary.json) and the matching .vital."""
+def build(tmp, seconds=30, vital_range=None):
+    """A decoded capture (frames.csv + summary.json) and the matching .vital,
+    recorded over the seconds in `vital_range` (default: the whole capture)."""
     import vitaldb
     chunks, n = [], 0
     for s in range(seconds):
@@ -58,13 +64,16 @@ def build(tmp, seconds=30):
         json.dump({"t0": T0}, f)
 
     vf = vitaldb.VitalFile()
+    secs = range(*(vital_range or (0, seconds)))
     eeg = np.array([eeg_value(i) for i in range(seconds * 128)], dtype=float) * SCALE
     vf.add_track("BIS/EEG1_WAV", [{"dt": T0 + s, "val": eeg[s * 128:(s + 1) * 128, 1].astype(np.float32)}
-                                  for s in range(seconds)], srate=128, unit="uV")
+                                  for s in secs], srate=128, unit="uV")
     vf.add_track("BIS/EEG2_WAV", [{"dt": T0 + s, "val": eeg[s * 128:(s + 1) * 128, 0].astype(np.float32)}
-                                  for s in range(seconds)], srate=128, unit="uV")
-    vf.add_track("BIS/BIS", [{"dt": T0 + s + 0.9, "val": bis_at(s)} for s in range(seconds)])
-    vf.add_track("BIS/SQI", [{"dt": T0 + s + 0.9, "val": sqi_at(s)} for s in range(seconds)])
+                                  for s in secs], srate=128, unit="uV")
+    vf.add_track("BIS/BIS", [{"dt": T0 + s + 0.9, "val": bis_at(s)} for s in secs])
+    vf.add_track("BIS/SQI", [{"dt": T0 + s + 0.9, "val": sqi_at(s)} for s in secs])
+    for name in ("BIS/BIS", "BIS/SQI"):
+        vf.trks[name].srate = 1.0           # as in real VitalRecorder files: numeric tracks with a rate
     os.makedirs(os.path.join(tmp, "recordings"))
     vf.to_vital(os.path.join(tmp, "recordings", "session.vital"))
     other = vitaldb.VitalFile()
@@ -178,6 +187,43 @@ class TestVitalCorrelator(unittest.TestCase):
         self.assertEqual(fit["lag_samples"], 137)
         self.assertAlmostEqual(fit["scale"], 3, places=6)
         self.assertAlmostEqual(fit["r"], 1.0, places=4)
+
+    def test_recording_inside_a_longer_capture(self):
+        from src.analysis import vital_correlator as vc
+        rng = np.random.default_rng(1)
+        capture = rng.normal(size=3000)
+        recording = 0.05 * capture[700:2200] + 1          # starts 700 samples after the capture
+        fit = vc.fit_channel(recording, capture, min_overlap=500)
+        self.assertEqual(fit["lag_samples"], -700)
+        self.assertEqual(fit["samples"], 1500)
+        self.assertAlmostEqual(fit["scale"], 0.05, places=6)
+        self.assertAlmostEqual(fit["r"], 1.0, places=4)
+
+    def test_constant_track_gives_no_fit_and_no_warning(self):
+        from src.analysis import vital_correlator as vc
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            fit = vc.fit_channel(np.zeros(400), np.random.default_rng(2).normal(size=400))
+        self.assertTrue(math.isnan(fit["r"]))
+
+    def test_real_layout_vital_shorter_than_capture(self):
+        """Like the real session: the .vital starts 5 s after the capture and ends 10 s before it."""
+        from src.analysis import vital_correlator as vc
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = build(tmp, seconds=40, vital_range=(5, 30))
+            with redirect_stdout(io.StringIO()) as out:
+                rc = vc.main([prefix, os.path.join(tmp, "recordings")])
+            self.assertEqual(rc, 0, out.getvalue())
+            with open(prefix + "_correlation.json") as f:
+                result = json.load(f)
+        eeg1 = max((e for e in result["eeg"] if e["track"] == "BIS/EEG1_WAV"), key=lambda e: e["r"])
+        self.assertEqual(eeg1["channel"], 2)
+        self.assertGreater(eeg1["r"], 0.999)
+        self.assertAlmostEqual(eeg1["clock_offset_s"], 0.0, places=2)
+        self.assertNotIn("BIS/BIS", {e["track"] for e in result["eeg"]})
+        bis = result["numeric"]["BIS/BIS"][0]
+        self.assertEqual((bis["offset"], bis["match"], bis["n"]), (4, 1.0, 25))
 
 
 if __name__ == "__main__":

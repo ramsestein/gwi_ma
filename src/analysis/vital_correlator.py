@@ -125,37 +125,45 @@ def pick_vital(path: str, start: float, end: float):
 
 # ---------------------------------------------------------------- EEG
 
-def best_lag(reference: np.ndarray, signal: np.ndarray) -> Tuple[int, float]:
-    """Shift of `signal` inside `reference` with the highest normalised correlation."""
+TYPE_WAV, TYPE_NUM = 1, 2        # vitaldb track types (srate is not reliable: numeric tracks may have one)
+
+
+def best_shift(reference: np.ndarray, signal: np.ndarray, min_overlap: int) -> int:
+    """Shift d such that reference[i] lines up with signal[i - d], with the
+    strongest correlation over at least `min_overlap` samples. Either series may
+    start or end first (the capture can be longer than the recording)."""
     ref = np.nan_to_num(reference - np.nanmean(reference))
-    sig = signal - signal.mean()
+    sig = np.nan_to_num(signal - np.nanmean(signal))
     n = 1 << int(np.ceil(np.log2(len(ref) + len(sig))))
     corr = np.fft.irfft(np.fft.rfft(ref, n) * np.conj(np.fft.rfft(sig, n)), n)
-    valid = len(ref) - len(sig) + 1
-    if valid <= 0:
-        return 0, 0.0
-    lag = int(np.argmax(np.abs(corr[:valid])))
-    window = reference[lag:lag + len(sig)]
-    keep = ~np.isnan(window)
-    if keep.sum() < 10:
-        return lag, 0.0
-    return lag, float(np.corrcoef(window[keep], signal[keep])[0, 1])
+    shifts = np.arange(-(len(sig) - min_overlap), len(ref) - min_overlap + 1)
+    if len(shifts) == 0:
+        return 0
+    return int(shifts[np.argmax(np.abs(corr[shifts % n]))])
 
 
-def fit_channel(reference: np.ndarray, signal: np.ndarray) -> Dict:
-    lag, r = best_lag(reference, signal)
-    window = reference[lag:lag + len(signal)]
-    keep = ~np.isnan(window)
-    scale, offset = np.polyfit(signal[keep], window[keep], 1) if keep.sum() >= 10 else (float("nan"), float("nan"))
-    return {"lag_samples": lag, "r": round(r, 4), "scale": float(scale), "offset": float(offset),
-            "samples": int(keep.sum())}
+def fit_channel(reference: np.ndarray, signal: np.ndarray, min_overlap: Optional[int] = None) -> Dict:
+    """Line up `signal` with `reference` and fit reference = scale * signal + offset."""
+    if min_overlap is None:
+        min_overlap = max(10, min(len(reference), len(signal)) // 4)
+    d = best_shift(reference, signal, min_overlap)
+    i0, i1 = max(0, d), min(len(reference), d + len(signal))
+    ref, sig = reference[i0:i1], signal[i0 - d:i1 - d]
+    keep = ~np.isnan(ref) & ~np.isnan(sig)
+    ref, sig = ref[keep], sig[keep]
+    result = {"lag_samples": d, "samples": int(keep.sum()), "r": float("nan"),
+              "scale": float("nan"), "offset": float("nan")}
+    if len(ref) >= 10 and ref.std() > 0 and sig.std() > 0:
+        scale, offset = np.polyfit(sig, ref, 1)
+        result.update(r=round(float(np.corrcoef(sig, ref)[0, 1]), 4), scale=float(scale), offset=float(offset))
+    return result
 
 
 def correlate_eeg(frames: List[Frame], vf, t0: float, window_s: float) -> List[Dict]:
     by_type = defaultdict(list)
     for f in frames:
         by_type[f.msg_type].append(f)
-    wave_tracks = [n for n in vf.get_track_names() if vf.trks[n].srate > 0]
+    wave_tracks = [n for n in vf.get_track_names() if vf.trks[n].type == TYPE_WAV]
     results = []
     for mtype, group in by_type.items():
         layout = waveform_layout(group[0].data)
@@ -167,11 +175,14 @@ def correlate_eeg(frames: List[Frame], vf, t0: float, window_s: float) -> List[D
         for track in wave_tracks:
             data = vf.to_numpy([track], 1 / rate, return_timestamp=True)
             sel = (data[:, 0] >= start) & (data[:, 0] <= end)
-            reference = data[sel, 1]
-            if len(reference) <= len(samples) // 2 or np.all(np.isnan(reference)):
+            reference, ref_times = data[sel, 1], data[sel, 0]
+            if len(reference) < 10 * rate or np.all(np.isnan(reference)):
                 continue
             for ch in range(channels):
-                fit = fit_channel(reference, samples[:len(reference), ch])
+                fit = fit_channel(reference, samples[:, ch], min_overlap=int(10 * rate))
+                # How far the capture clock is from the recording clock, from the alignment.
+                fit["clock_offset_s"] = round(float(ref_times[0] + fit["lag_samples"] / rate
+                                                    - (t0 + group[0].t)), 3)
                 results.append(dict(fit, type=f"0x{mtype:02x}", channel=ch + 1, track=track))
     return results
 
@@ -185,7 +196,7 @@ def field_values(datas: List[bytes], offset: int, reading: str) -> Optional[np.n
     return np.array([struct.unpack_from(fmt, d, offset)[0] for d in datas], dtype=float)
 
 
-def vital_at(times: np.ndarray, values: np.ndarray, when: np.ndarray, tolerance: float = 1.5) -> np.ndarray:
+def vital_at(times: np.ndarray, values: np.ndarray, when: np.ndarray, tolerance: float = 0.6) -> np.ndarray:
     """Value of the nearest record to each time in `when`, NaN if none within tolerance."""
     idx = np.clip(np.searchsorted(times, when), 1, len(times) - 1)
     left, right = times[idx - 1], times[idx]
@@ -195,7 +206,8 @@ def vital_at(times: np.ndarray, values: np.ndarray, when: np.ndarray, tolerance:
     return out
 
 
-def correlate_numeric(frames: List[Frame], vf, t0: float, top: int = 1) -> Dict[str, List[Dict]]:
+def correlate_numeric(frames: List[Frame], vf, t0: float, top: int = 1,
+                      clock_offset: float = 0.0) -> Dict[str, List[Dict]]:
     by_type = defaultdict(list)
     for f in frames:
         if f.msg_type is not None and not waveform_layout(f.data):
@@ -203,7 +215,7 @@ def correlate_numeric(frames: List[Frame], vf, t0: float, top: int = 1) -> Dict[
     tracks = {}
     for name in vf.get_track_names():
         trk = vf.trks[name]
-        if trk.srate > 0 or not trk.recs or isinstance(trk.recs[0]["val"], str):
+        if trk.type != TYPE_NUM or not trk.recs or isinstance(trk.recs[0]["val"], str):
             continue
         times = np.array([r["dt"] for r in trk.recs], dtype=float)
         values = np.array([float(np.ravel(r["val"])[0]) for r in trk.recs], dtype=float)
@@ -214,7 +226,7 @@ def correlate_numeric(frames: List[Frame], vf, t0: float, top: int = 1) -> Dict[
     fields = []
     for mtype, group in by_type.items():
         datas = [f.data for f in group]
-        when = t0 + np.array([f.t for f in group])
+        when = t0 + clock_offset + np.array([f.t for f in group])
         period = float(np.median(np.diff(when))) if len(when) > 1 else 1.0
         width = min(len(d) for d in datas)
         for offset in range(width):
@@ -320,12 +332,16 @@ def main(argv=None) -> int:
     print("\nEEG (vital = scale * counts + offset):")
     if not eeg:
         print("  no waveform track to compare")
-    for e in sorted(eeg, key=lambda e: (e["track"], -abs(e["r"]))):
+    for e in sorted(eeg, key=lambda e: (e["track"], -abs(np.nan_to_num(e["r"])))):
         print(f"  type {e['type']} ch{e['channel']} vs {e['track']:<16} r {e['r']:+.4f}  "
-              f"scale {e['scale']:.6g}  offset {e['offset']:.4g}  lag {e['lag_samples']} samples "
-              f"({e['samples']} samples)")
+              f"scale {e['scale']:.6g}  offset {e['offset']:.4g}  "
+              f"clock offset {e['clock_offset_s']:+.3f} s ({e['samples']} samples)")
 
-    numeric = correlate_numeric(frames, vf, t0, args.top)
+    good = [e["clock_offset_s"] for e in eeg if np.nan_to_num(e["r"]) > 0.9]
+    clock_offset = float(np.median(good)) if good else 0.0
+    if good:
+        print(f"\nClock offset of the recording vs the capture, from the EEG: {clock_offset:+.3f} s")
+    numeric = correlate_numeric(frames, vf, t0, args.top, clock_offset)
     print("\nNumeric tracks (best field of the other message types):")
     for name, cands in numeric.items():
         if not cands:
@@ -336,7 +352,8 @@ def main(argv=None) -> int:
 
     out = prefix + "_correlation.json"
     with open(out, "w") as f:
-        json.dump({"vital": os.path.basename(path), "tracks": names, "eeg": eeg, "numeric": numeric}, f, indent=2)
+        json.dump({"vital": os.path.basename(path), "tracks": names, "eeg": eeg, "clock_offset_s": clock_offset,
+                   "numeric": numeric}, f, indent=2)
     print(f"\nWritten: {out}")
     return 0
 
