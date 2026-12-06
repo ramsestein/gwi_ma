@@ -197,6 +197,15 @@ class TestUsbpcapConversation(unittest.TestCase):
                 summary = json.load(f)
             self.assertEqual(summary["line_settings"]["baudrate"], 57600)
 
+    def test_missing_file_lists_captures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            open(os.path.join(tmp, "vr_binary.pcapng"), "wb").close()
+            with redirect_stdout(io.StringIO()) as out:
+                rc = uc.main([os.path.join(tmp, "vr_binario.pcapng")])
+            self.assertEqual(rc, 1)
+            self.assertIn("does not exist", out.getvalue())
+            self.assertIn("vr_binary.pcapng", out.getvalue())
+
     def test_rejects_non_capture(self):
         with self.assertRaises(ValueError):
             uc.extract_conversation(b"not a capture at all")

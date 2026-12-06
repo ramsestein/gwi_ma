@@ -603,6 +603,16 @@ def main(argv=None) -> int:
     parser.add_argument("--show", type=int, default=40, help="events to print (0 = none)")
     args = parser.parse_args(argv)
 
+    if not os.path.isfile(args.capture):
+        print(f"Error: {args.capture} does not exist.")
+        folder = os.path.dirname(args.capture) or "."
+        found = sorted(n for n in os.listdir(folder) if n.lower().endswith((".pcap", ".pcapng"))) \
+            if os.path.isdir(folder) else []
+        if found:
+            print(f"Captures in {folder}: {', '.join(found)}")
+        else:
+            print(f"No .pcap/.pcapng files in {folder}. In Wireshark, File > Save As, and check the folder.")
+        return 1
     with open(args.capture, "rb") as f:
         raw = f.read()
     try:
