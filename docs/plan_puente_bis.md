@@ -285,7 +285,7 @@ directa.
 
 | Decisión | Se resuelve en |
 | :--- | :--- |
-| Modelo nuevo: ¿qué salidas tiene, habla solo y lo soporta VitalRecorder? | Fase 1.0 |
+| Modelo nuevo: ¿qué salidas tiene, habla solo y lo soporta VitalRecorder? Primer resultado: en su modo actual emite texto por sí solo a 9600 8N1, líneas con fecha y hora y campos separados por `\|` | Fase 1.0 |
 | Modelo nuevo: ¿su ASCII es el mismo que el del BIS VISTA que lee Masimo? | Fase 1.0 y Masimo |
 | ¿Queda algún BIS VISTA para capturar el Vista Binary que emulará el puerto 3? | Fase 1.0 |
 | ¿El BIS emite ASCII por sí solo o espera una petición? | Fase 1 |

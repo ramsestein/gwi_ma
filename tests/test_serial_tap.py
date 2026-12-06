@@ -115,6 +115,12 @@ class TestSerialTap(unittest.TestCase):
         self.assertEqual(summary["mode"], "bridge")
         self.assertEqual(summary["forward_errors"], 0)
 
+    def test_text_lines_for_echo(self):
+        self.assertEqual(st.text_lines(b"12/06/2026 23:11:43|  10|On  \r\nTIME|DSC\r\n"),
+                         ["12/06/2026 23:11:43|  10|On  ", "TIME|DSC"])
+        self.assertIsNone(st.text_lines(bytes(range(0, 40))))
+        self.assertIsNone(st.text_lines(b""))
+
     def test_validation(self):
         p = self.pty()
         with self.assertRaises(ValueError):

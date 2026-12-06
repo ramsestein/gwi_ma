@@ -19,6 +19,8 @@ Outputs, for a given prefix:
   <prefix>_<NAME>.bin     raw bytes received on each port
   <prefix>_summary.json   start time, mode, port settings, byte and message counts
 
+With --echo, text messages are printed whole, line by line, and binary ones as hex.
+
 While it runs, type a note and press Enter to mark an event (e.g. "sensor off"),
 press Enter on an empty line to see the counters, and Ctrl+C to stop.
 
@@ -81,6 +83,15 @@ def open_port(spec: PortSpec, timeout: float = 0.05) -> serial.Serial:
 
 def _ascii(data: bytes) -> str:
     return "".join(chr(b) if 32 <= b < 127 else "." for b in data)
+
+
+def text_lines(data: bytes) -> Optional[List[str]]:
+    """The lines of a message that is (almost) all text, or None if it is binary."""
+    printable = sum(32 <= b < 127 or b in (9, 10, 13) for b in data)
+    if not data or printable < 0.9 * len(data):
+        return None
+    lines = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n").split(b"\n")
+    return [_ascii(line) for line in lines if line]
 
 
 def _safe_name(name: str) -> str:
@@ -264,6 +275,11 @@ class SerialCapture:
         if self.echo:
             if direction == "EVENT":
                 print(f"{t_rel:10.3f}  EVENT  {note}", flush=True)
+            elif text_lines(data) is not None:
+                lines = text_lines(data) or [""]
+                print(f"{t_rel:10.3f}  {direction:<8} ({len(data):4d}) {lines[0]}", flush=True)
+                for line in lines[1:]:
+                    print(f"{'':10}  {'':<8}        {line}", flush=True)
             else:
                 shown = data[:24].hex(" ") + (" ..." if len(data) > 24 else "")
                 print(f"{t_rel:10.3f}  {direction:<8} ({len(data):4d}) {shown}  |{_ascii(data[:24])}|", flush=True)
