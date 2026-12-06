@@ -246,6 +246,8 @@ def main(argv=None) -> int:
         print("No .vital overlaps the capture. Files seen:")
         for p, a, b in ranges:
             print(f"  {os.path.basename(p)}: {fmt(a)} to {fmt(b)}")
+        print("Both times come from this PC's clock (not the monitor's), so these recordings are from")
+        print("other moments. Record the .vital in VitalRecorder while Wireshark is capturing.")
         return 1
     print(f"Vital:   {os.path.basename(path)}")
     vf = vitaldb.VitalFile(path)

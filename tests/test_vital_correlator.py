@@ -114,6 +114,7 @@ class TestVitalCorrelator(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("No .vital overlaps the capture", out.getvalue())
         self.assertIn("earlier.vital", out.getvalue())
+        self.assertIn("this PC's clock", out.getvalue())
 
     def test_lag_search(self):
         from src.analysis import vital_correlator as vc
