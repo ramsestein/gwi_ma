@@ -35,3 +35,4 @@ capture_*.csv
 # IDE
 .vscode/
 .idea/
+*.vital

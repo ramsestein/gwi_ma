@@ -41,6 +41,11 @@ Use these tools by outputting the corresponding JSON function call.
   - *Description*: Rebuilds the ordered, timestamped conversation (host->device / device->host) between a PC app and a USB-serial adapter from a USBPcap capture, and decodes the line settings the app used (baud, 8N1, DTR/RTS, flow control). Strips FTDI status bytes. Writes `<prefix>_timeline.csv`, `<prefix>_H2D.bin`, `<prefix>_D2H.bin`, `<prefix>_summary.json`. Use this instead of pcap_extractor for request/response protocols.
   - *Arguments*: "<pcap_file> [prefix] [--device BUS:ADDR] [--ftdi auto|on|off] [--gap-ms 5] [--show 40]"
 
+## Protocol decoders
+- **bis_binary**
+  - *Description*: Decodes the BIS binary stream: BA AB frames, checksum search, message types and rates, EEG waveform to CSV, int16 fields of the other types to CSV.
+  - *Arguments*: "<timeline.csv or D2H.bin> [prefix] [--show 2]"
+
 ## Framing Tools
 - **framing_scanner**
   - *Description*: Detects SLIP, HDLC, ASCII, MIB signatures.

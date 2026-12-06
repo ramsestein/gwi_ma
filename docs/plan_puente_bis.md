@@ -89,6 +89,7 @@ puerto serie tiene que ir aislado.
 
 | Herramienta | Uso |
 | :--- | :--- |
+| `bis_binary` | Decodificador del binario del BIS: tramas, checksum, tipos, onda de EEG y campos (`docs/protocolo_bis_binario.md`) |
 | `passive_probe` | Escucha un puerto a todas las velocidades y formatos sin enviar nada, y dice si el equipo habla solo, a qué velocidad, en texto o binario, con qué ráfagas y cabecera |
 | `serial_tap` | Captura con marca de tiempo de uno o dos puertos, en Windows o en la Pi. Modo escucha (Y pasiva, nunca escribe) o modo puente (reenvía entre los dos puertos). Marcas de evento tecleadas. Mismo formato de `_timeline.csv` que `usbpcap_conversation` |
 | `serial_loopback` | Prueba en bucle entre dos adaptadores unidos por null-modem: tramas perdidas o corruptas y retardo, a varias velocidades |

@@ -35,6 +35,8 @@ class DeepSeekAgent:
             'pcap_extractor': 'acquisition.pcap_extractor',
             'usbpcap_conversation': 'acquisition.usbpcap_conversation',
 
+            'bis_binary': 'protocols.bis_binary',
+
             'framing_scanner': 'framing.framing_scanner',
             'packet_finder': 'framing.packet_finder',
             'checksum_cracker': 'framing.checksum_cracker',

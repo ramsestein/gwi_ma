@@ -18,8 +18,10 @@ The BIS available now is Medtronic's new model (exact name to be confirmed,
 possibly BIS Advance). Findings so far (plan phase 1.0):
 - ASCII mode: talks on its own, 9600 8N1, one 329-byte line every 5 s, no EEG
   (`docs/protocolo_bis_ascii.md`).
-- Binary mode: silent unless a host asks; VitalRecorder reads it and shows the EEG.
-  Next: capture VitalRecorder <-> BIS with Wireshark + USBPcap, and a `.vital`.
+- Binary mode: VitalRecorder reads it with the EEG. It opens 57600 8N1 with DTR
+  and RTS at 0 and sends nothing; the monitor streams `BA AB` frames: type 0x32
+  8/s (EEG, 2 ch at 128 Hz) and type 0x34 1/s (processed values). Decoder:
+  `src/protocols/bis_binary.py`; notes in `docs/protocolo_bis_binario.md`.
 
 Key decisions so far:
 - The Pi is the only host of the BIS. Ports 2 and 3 are served from the Pi's
