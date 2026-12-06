@@ -18,8 +18,11 @@ The BIS available now is Medtronic's new model (exact name to be confirmed,
 possibly BIS Advance). Findings so far (plan phase 1.0):
 - ASCII mode: talks on its own, 9600 8N1, one 329-byte line every 5 s, no EEG
   (`docs/protocolo_bis_ascii.md`).
-- Binary mode: streams on its own at 57600 8N1 (any DTR/RTS); VitalRecorder only
-  listens and shows the EEG. `BA AB` frames: type 0x32 8/s (EEG, 2 ch at 128 Hz)
+- Binary mode: 57600 8N1 (any DTR/RTS). After power-on or a mode change the BIS
+  is silent until a host sends the start request (VitalRecorder: 1 s after opening
+  without data, 47 bytes = two host frames, routing 1, seq 0/1; the BIS acks each
+  with an empty routing-2 frame, same seq). Then it streams on its own, even after
+  the host closes the port. `BA AB` frames: type 0x32 8/s (EEG, 2 ch at 128 Hz)
   and type 0x34 1/s (processed values). Confirmed against `.vital`: EEG
   µV = 0.05·counts + 161.7 (offset unexplained), ch1 = EEG1, ch2 = EEG2; 0x34 has
   3 blocks of 24 B at data +48/+72/+96 (ch1, ch2, combined) with SEF ×0.01 at b+2,
@@ -39,9 +42,10 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   (`setup` assigns adapters by plugging them one at a time and saves
   `bridge_ports.json`, gitignored; `start`, `show`, `check`). Adapters are found by
   serial number, else USB socket. Pi wrapper: `pi/bridge.sh`.
-- Open: after the ASCII session the bridge heard nothing at all on COM3 (as the first
-  binary probe; that time it streamed after VitalRecorder connected). Suspected start
-  request from VitalRecorder not captured yet (capture from before opening it).
+- The bridge sends that start request when port 1 has been silent 1 s (repeats
+  every 5 s; `--listen-only` disables it) and acks VitalRecorder's request on
+  port 3. `START_REQUEST` in bis_bridge.py is None until the second frame is copied
+  from the capture; `--start-request FILE` (a `_H2D.bin`) meanwhile.
 
 Key decisions so far:
 - The Pi is the only host of the BIS. Ports 2 and 3 are served from the Pi's

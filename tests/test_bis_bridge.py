@@ -329,3 +329,142 @@ class TestBridgeOnPty(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- start request
+
+FIRST_REQUEST_FRAME = bytes.fromhex("baab00000d0001000400000001040000000001000018 00".replace(" ", ""))
+START_REQUEST = FIRST_REQUEST_FRAME + frame(1, 0x402, b"\x01\x00")      # second frame: synthetic
+
+
+class FakeBis(FakeSerial):
+    """Silent until it gets the start request; then acknowledges each host frame
+    and streams one second of frames per read."""
+
+    def __init__(self, request=START_REQUEST):
+        super().__init__()
+        self.request = request
+        self.streaming = False
+
+    def write(self, data):
+        self.written += data
+        if data == self.request:
+            self.chunks.append(bb.ack_frame(0) + bb.ack_frame(1))
+            self.streaming = True
+
+    def read(self, n):
+        if not self.chunks and self.streaming:
+            self.chunks.append(b"".join(stream(1)))
+        return super().read(n)
+
+
+class TestStartRequest(unittest.TestCase):
+
+    def test_ack_frames_as_the_bis_sends_them(self):
+        self.assertEqual(bb.ack_frame(0).hex(" "), "ba ab 00 00 00 00 02 00 02 00")
+        self.assertEqual(bb.ack_frame(1).hex(" "), "ba ab 01 00 00 00 02 00 03 00")
+        self.assertEqual(sum(FIRST_REQUEST_FRAME[2:-2]) & 0xFFFF, 0x18)        # the captured frame checks
+
+    def test_silent_bis_gets_the_request_after_1_s_and_then_streams(self):
+        clock, lines = Clock(), []
+        fake = FakeBis()
+        out = FakeSerial()
+        bis = bb.Port("1", PortSpec("BIS", "COM3", 57600), opener=lambda s: fake, report=lambda l: None)
+        research = bb.Output(bb.Port("3", PortSpec("R", "COM4", 57600), opener=lambda s: out,
+                                     report=lambda l: None))
+        bridge = bb.Bridge(bis, research, clock=clock, report=lines.append, start_request=START_REQUEST)
+        clock.now = 0.0
+        bridge.step()                                   # opens the port
+        clock.now = 0.9
+        bridge.step()
+        self.assertEqual(fake.written, b"")             # not yet: VitalRecorder waits 1 s too
+        clock.now = 1.0
+        bridge.step()
+        self.assertEqual(bytes(fake.written), START_REQUEST)
+        for t in (1.1, 2.1, 3.1):
+            clock.now = t
+            bridge.step()
+        research.pump()
+        self.assertEqual(bridge.acks, 2)
+        self.assertEqual(bytes(out.written), b"".join(stream(1)) * 2)   # data only, no acknowledgements
+        self.assertIn("sent the start request", lines[0])
+        self.assertIn("acknowledged the start request (seq 0)", lines[1])
+        for t in (7, 12, 20):                           # streaming: never sent again
+            clock.now = t
+            bridge.step()
+        self.assertEqual(bridge.start_requests, 1)
+
+    def test_repeats_every_5_s_while_silent_and_never_with_listen_only(self):
+        clock = Clock()
+        fake = FakeBis(request=b"never matches")
+        bis = bb.Port("1", PortSpec("BIS", "COM3", 57600), opener=lambda s: fake, report=lambda l: None)
+        bridge = bb.Bridge(bis, clock=clock, report=lambda l: None, start_request=START_REQUEST)
+        for t in (0, 1, 2, 5.9, 6, 8, 11):
+            clock.now = t
+            bridge.step()
+        self.assertEqual(bridge.start_requests, 3)       # at 1, 6 and 11 s
+        quiet = FakeBis()
+        bis = bb.Port("1", PortSpec("BIS", "COM3", 57600), opener=lambda s: quiet, report=lambda l: None)
+        bridge = bb.Bridge(bis, clock=clock, report=lambda l: None, start_request=None)
+        for t in range(0, 20):
+            clock.now = t
+            bridge.step()
+        self.assertEqual(quiet.written, b"")
+
+    def test_port_3_acknowledges_vitalrecorder(self):
+        vr = FakeSerial([START_REQUEST])
+        lines = []
+        research = bb.Output(bb.Port("port 3 (research)", PortSpec("R", "COM4", 57600), opener=lambda s: vr,
+                                     report=lambda l: None), report=lines.append,
+                             responder=bb.BisAcknowledger())
+        research.pump()
+        self.assertEqual(bytes(vr.written), bb.ack_frame(0) + bb.ack_frame(1))
+        self.assertIn("acknowledged the start request, as the BIS does", " ".join(lines))
+
+    def test_start_request_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            good = os.path.join(tmp, "vr_arranque_H2D.bin")
+            with open(good, "wb") as f:
+                f.write(START_REQUEST)
+            self.assertEqual(bb.load_start_request(good), START_REQUEST)
+            bad = os.path.join(tmp, "bad.bin")
+            with open(bad, "wb") as f:
+                f.write(START_REQUEST + b"\x00")
+            with self.assertRaises(ValueError):
+                bb.load_start_request(bad)
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(bb.main(["--bis", "COM3", "--start-request", bad]), 2)
+            self.assertIn("is not a start request", out.getvalue())
+
+
+class TestStartRequestOnPty(unittest.TestCase):
+
+    def test_wakes_a_silent_bis(self):
+        bis, research = PtyPort(), PtyPort()
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            request = os.path.join(tmp.name, "vr_arranque_H2D.bin")
+            with open(request, "wb") as f:
+                f.write(START_REQUEST)
+
+            def silent_bis():
+                got = bis.read_until(len(START_REQUEST), timeout=3)
+                if got == START_REQUEST:
+                    bis.write(bb.ack_frame(0) + bb.ack_frame(1))
+                    for raw in stream(1):
+                        bis.write(raw)
+                        time.sleep(0.01)
+            threading.Thread(target=silent_bis, daemon=True).start()
+            with redirect_stdout(io.StringIO()) as out:
+                rc = bb.main(["--bis", bis.path, "--research", research.path, "--start-request", request,
+                              "--seconds", "2.5", "--status", "0"])
+            text = out.getvalue()
+            self.assertEqual(rc, 0, text)
+            self.assertIn("sent the start request", text)
+            self.assertIn("Port 1: 1 start requests sent, 2 acknowledgements received.", text)
+            expected = b"".join(stream(1))
+            self.assertEqual(research.read_until(len(expected)), expected)
+        finally:
+            bis.close()
+            research.close()
+            tmp.cleanup()

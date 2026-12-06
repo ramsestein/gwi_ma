@@ -7,14 +7,37 @@ EEG con este modo.
 ## Lo confirmado
 
 - **57600 baudios, 8N1.** VitalRecorder abre el puerto con **DTR y RTS a 0**.
-- **VitalRecorder no envía nada**: 0 bytes del PC al monitor en toda la sesión. El
-  monitor empieza a mandar en cuanto se abre el puerto.
-- `passive_probe` también lo recibe, sin enviar nada y con cualquier combinación
-  de DTR y RTS: 862 B/s. El monitor emite por sí solo; no hace falta pedirle
-  nada. Un primer intento en binario no recibió nada, por causa desconocida.
+- **Arranque:** tras encenderlo o cambiar el modo del puerto, el monitor calla
+  hasta que un host le envía la petición de arranque (ver "Arranque" más abajo).
+  Desde entonces emite solo y sigue emitiendo aunque el host cierre el puerto:
+  por eso en las primeras capturas VitalRecorder no enviaba nada (el monitor ya
+  estaba arrancado) y por eso el primer `passive_probe` en binario, y el
+  traductor después de la sesión ASCII, no oyeron nada.
+- Ya arrancado, `passive_probe` también lo recibe, sin enviar nada y con
+  cualquier combinación de DTR y RTS: 862 B/s.
 - Todo llega en tramas que empiezan por `BA AB`:
   - 8 por segundo, de 90 bytes, tipo `0x32`;
   - 1 por segundo, de 142 bytes, tipo `0x34`.
+
+## Arranque
+
+Capturado con Wireshark desde antes de abrir VitalRecorder, con el monitor
+callado (`vr_arranque`):
+
+1. VitalRecorder abre el puerto: 57600 8N1, DTR y RTS a 0.
+2. Espera **1,0 s**. Como no llega nada, envía **47 bytes**: dos tramas del host
+   (encaminamiento 1, secuencias 0 y 1). La primera:
+   `ba ab 00 00 0d 00 01 00 04 00 00 00 01 04 00 00 00 00 01 00 00 18 00`
+   (carga: u32 4, tipo `0x401`, secuencia 0, 1 byte de datos `00`). La segunda
+   está por copiar de la captura.
+3. El monitor contesta a cada una, en 14 ms, con una trama vacía de
+   encaminamiento **2** y la misma secuencia (acuse de recibo):
+   `ba ab 00 00 00 00 02 00 02 00` y `ba ab 01 00 00 00 02 00 03 00`.
+4. 18 ms después empieza a emitir 0x32 y 0x34, con las secuencias desde 1.
+
+El traductor hace lo mismo: si en 1 s no llega nada, envía la petición, y la
+repite cada 5 s mientras el monitor siga callado. Si VitalRecorder le envía su
+petición por el puerto 3, le contesta con los acuses, como el monitor.
 
 ## Trama (hipótesis de trabajo)
 
@@ -23,7 +46,7 @@ EEG con este modo.
 | 0 | 2 | Sincronía `BA AB` | `ba ab` |
 | 2 | 2 | Número de secuencia, u16 LE, un contador por tipo | `c3 09` = 2499 |
 | 4 | 2 | Longitud L entre la cabecera y el checksum | `50 00` = 80 |
-| 6 | 2 | Encaminamiento (siempre 1 hasta ahora) | `01 00` |
+| 6 | 2 | Encaminamiento: 1 en datos y peticiones del host, 2 en los acuses (sin carga) | `01 00` |
 | 8 | L | Carga útil | |
 | 8+L | 2 | Checksum: suma de los bytes 2 a 8+L−1, u16 LE (confirmado en 1453/1453 tramas) | |
 
@@ -137,6 +160,7 @@ tipo 0x34, con qué lectura y escala, coincide con ella.
 - [ ] Correspondencia con los campos de la línea ASCII, para el emulador del
       puerto 2: grabar ASCII y binario con los mismos sucesos (sensor fuera,
       chequeo de impedancias).
-- [ ] Por qué el primer `passive_probe` en binario no recibió nada (¿el monitor
-      tarda en empezar tras cambiar de modo?).
+- [x] Por qué el primer `passive_probe` en binario no recibió nada: el monitor
+      espera la petición de arranque.
+- [ ] La segunda trama de la petición de arranque, y qué significa cada una.
 - [ ] Otros tipos de mensaje: sin sensor, chequeo de impedancias, errores.

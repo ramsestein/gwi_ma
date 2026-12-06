@@ -2,19 +2,28 @@
 BIS bridge: reads the BIS binary stream on port 1 and serves the other ports.
 
   port 1 (--bis)       the BIS in binary mode, 57600 8N1, DTR and RTS off as
-                       VitalRecorder opens it. Only listened to: the monitor
-                       streams on its own. Nothing is ever sent to it.
+                       VitalRecorder opens it. Once started, the monitor
+                       streams on its own. After power-on or a change of
+                       mode it stays silent until a host sends the start
+                       request: like VitalRecorder, the bridge sends it when
+                       nothing has arrived for 1 s, and again every 5 s while
+                       the BIS stays silent. Nothing else is ever sent to it
+                       (--listen-only: not even that).
   port 2 (--masimo)    the BIS ASCII output, 9600 8N1: one line every 5 s built
                        from the latest processed values (bis_ascii). Nothing
                        while the BIS is silent, like a disconnected monitor.
-  port 3 (--research)  every frame with a right checksum, forwarded as it
+  port 3 (--research)  every data frame with a right checksum, forwarded as it
                        arrives, so VitalRecorder on the research PC sees a BIS.
+                       If VitalRecorder sends its start request (it does when
+                       nothing arrives for 1 s), each frame is acknowledged as
+                       the BIS does; it never reaches the BIS.
 
 Each port reopens on its own after an error or an unplug. Ports 2 and 3 are
 written from their own threads, so a problem on either never stops port 1.
 Only complete frames are forwarded, so after a reconnection VitalRecorder never
 gets half a frame. Bytes that arrive on ports 2 or 3 are counted and reported,
-never forwarded to the BIS.
+never forwarded to the BIS. The BIS's acknowledgements of the bridge's start
+request are not forwarded to port 3.
 
 Every --status seconds it prints the latest values (BIS, SQI, EMG, SEF, SR),
 frame rates and counters. With --record it also writes, in the format of
@@ -27,7 +36,7 @@ Runs on Windows (COM3) and on the Pi (/dev/ttyUSB0); needs only pyserial.
 Usage:
   python -m src.bridge.bis_bridge --bis COM3 [--masimo COM4] [--research COM5]
       [--record [PREFIX]] [--status 5] [--seconds N] [--ascii-period 5]
-      [--baud 57600] [--masimo-baud 9600]
+      [--baud 57600] [--masimo-baud 9600] [--listen-only] [--start-request FILE]
 """
 import argparse
 import csv
@@ -46,17 +55,22 @@ import serial
 
 from src.acquisition.serial_tap import PortSpec, open_port
 from src.protocols.bis_ascii import build_line
-from src.protocols.bis_binary import (HEADER, SYNC, TRAILER, TYPE_EEG, TYPE_PROCESSED,
-                                      Frame, processed_raw, processed_values)
+from src.protocols.bis_binary import (HEADER, ROUTING_DATA, SYNC, TRAILER, TYPE_EEG, TYPE_PROCESSED,
+                                      Frame, ack_frame, is_ack, processed_raw, processed_values)
 
 BIS_BAUD = 57600
 ASCII_BAUD = 9600
 MAX_LENGTH = 1024        # longest payload accepted; the BIS sends 80 and 134 bytes
 STALE_S = 3.0            # without frames for longer than this, the BIS counts as silent
 SILENCE_HINT_S = 10.0    # with not a single byte from the BIS after this long, say what to check
-SILENCE_HINT = ("port 1: not a single byte from the BIS in {:.0f} s. Check that its serial output is set "
-                "to binary. If it is, it may need VitalRecorder to connect once before it streams "
-                "(see docs/traductor_bis.md).")
+SILENCE_HINT = ("port 1: not a single byte from the BIS in {:.0f} s. Check that it is on, that its serial "
+                "output is set to binary and the cable (see docs/traductor_bis.md).")
+START_AFTER_S = 1.0      # VitalRecorder sends the start request after 1 s without data
+START_RETRY_S = 5.0      # and the bridge repeats it this often while the BIS stays silent
+# What VitalRecorder sends to a silent BIS (captured with USBPcap): two host frames,
+# each acknowledged by the BIS with an empty frame of routing 2 and the same seq.
+# None until the second frame is copied from the capture; --start-request FILE meanwhile.
+START_REQUEST: Optional[bytes] = None
 WRITE_TIMEOUT_S = 0.5
 
 
@@ -279,14 +293,35 @@ class Recorder:
 
 # ---------------------------------------------------------------- output ports
 
+class BisAcknowledger:
+    """For port 3: acknowledges every host frame VitalRecorder sends, as the BIS
+    does (empty frame, routing 2, same seq)."""
+
+    def __init__(self):
+        self.reader = FrameReader()
+        self.frames = 0
+
+    def __call__(self, data: bytes) -> bytes:
+        replies = b""
+        for frame in self.reader.feed(data):
+            if frame.routing == ROUTING_DATA:
+                self.frames += 1
+                replies += ack_frame(frame.seq)
+        return replies
+
+
 class Output:
     """An output port served from its own thread, so a slow, stuck or missing
     port never holds up the reading of the BIS. What arrives on it is counted and
-    reported once, and never forwarded to the BIS."""
+    reported once, and never forwarded to the BIS. `responder`, if given, gets
+    those bytes and returns what to answer on the same port."""
 
-    def __init__(self, port: Port, maxsize: int = 256, report: Callable[[str], None] = print):
+    def __init__(self, port: Port, maxsize: int = 256, report: Callable[[str], None] = print,
+                 responder: Optional[Callable[[bytes], bytes]] = None):
         self.port = port
         self.report = report
+        self.responder = responder
+        self.answered = 0
         self.queue: "queue.Queue[bytes]" = queue.Queue(maxsize)
         self.sent = 0
         self.not_sent = 0
@@ -322,6 +357,11 @@ class Output:
                 self.report(f"{self.port.label}: received bytes (not forwarded to the BIS): {back[:16].hex(' ')}")
             self.received += len(back)
             self.received_head = (self.received_head + back)[:64]
+            reply = self.responder(back) if self.responder is not None else b""
+            if reply and self.port.write(reply):
+                if not self.answered:
+                    self.report(f"{self.port.label}: acknowledged the start request, as the BIS does")
+                self.answered += 1
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -341,7 +381,8 @@ class Output:
     def counters(self) -> dict:
         return {"device": self.port.spec.device, "sent": self.sent, "not_sent": self.not_sent,
                 "errors": self.port.errors, "reopens": self.port.reopens,
-                "bytes_received": self.received, "received_head": self.received_head.hex(" ")}
+                "bytes_received": self.received, "received_head": self.received_head.hex(" "),
+                "answered": self.answered}
 
 
 # ---------------------------------------------------------------- the bridge
@@ -355,8 +396,10 @@ class Bridge:
     def __init__(self, bis: Port, research: Optional[Output] = None, masimo: Optional[Output] = None,
                  recorder: Optional[Recorder] = None, ascii_period: float = 5.0,
                  clock: Callable[[], float] = time.monotonic, report: Callable[[str], None] = print,
-                 wallclock: Callable[[], datetime.datetime] = datetime.datetime.now):
+                 wallclock: Callable[[], datetime.datetime] = datetime.datetime.now,
+                 start_request: Optional[bytes] = None):
         self.bis = bis
+        self.start_request = start_request
         self.research = research
         self.masimo = masimo
         self.recorder = recorder
@@ -376,6 +419,11 @@ class Bridge:
         self.next_line = ascii_period
         self.lines_skipped = 0                      # ASCII lines not sent: no fresh values
         self.silence_hinted = False
+        self.start_requests = 0                     # start requests sent to the BIS
+        self.acks = 0                               # acknowledgements received from the BIS
+        self.quiet_since: Optional[float] = None    # port 1 open and no frame since then
+        self.last_request_t: Optional[float] = None
+        self._request_reported = False
         self._window = (0.0, 0, Counter())          # for the rates in the status line
 
     def elapsed(self) -> float:
@@ -383,8 +431,17 @@ class Bridge:
 
     def handle(self, frame: Frame) -> None:
         mtype = frame.msg_type
+        self.quiet_since = frame.t
+        if is_ack(frame):
+            self.acks += 1
+            if self._request_reported:
+                self.report(f"port 1: the BIS acknowledged the start request (seq {frame.seq})")
+            if self.recorder is not None:
+                self.recorder.add(frame)
+            return
         self.types[mtype] += 1
         self.last_frame_t = frame.t
+        self._request_reported = False
         if self.research is not None:
             self.research.send(frame.raw)
         if mtype == TYPE_PROCESSED and len(frame.data) >= 120:
@@ -412,6 +469,26 @@ class Bridge:
         else:
             self.lines_skipped += 1
 
+    def wake_tick(self) -> None:
+        """Port 1: the start request, as VitalRecorder sends it, when the open
+        port has had no frame for START_AFTER_S; again every START_RETRY_S."""
+        if not self.bis.is_open:
+            self.quiet_since = None
+            return
+        now = self.elapsed()
+        if self.quiet_since is None:
+            self.quiet_since = now                  # just opened
+        if self.start_request is None or now - self.quiet_since < START_AFTER_S:
+            return
+        if self.last_request_t is not None and now - self.last_request_t < START_RETRY_S:
+            return
+        self.last_request_t = now
+        if self.bis.write(self.start_request):
+            self.start_requests += 1
+            if not self._request_reported:
+                self.report("port 1: the BIS is silent; sent the start request, as VitalRecorder does")
+                self._request_reported = True
+
     def step(self) -> None:
         data = self.bis.read()
         if data:
@@ -420,6 +497,7 @@ class Bridge:
                 self.handle(frame)
         elif not self.bis.is_open:
             time.sleep(0.05)
+        self.wake_tick()
         self.ascii_tick()
 
     def check_silence(self) -> None:
@@ -466,7 +544,8 @@ class Bridge:
                "types": {("none" if t is None else f"0x{t:02x}"): n for t, n in sorted(self.types.items(),
                                                                                        key=lambda kv: kv[0] or 0)},
                "bis_port": {"device": self.bis.spec.device, "errors": self.bis.errors,
-                            "reopens": self.bis.reopens}}
+                            "reopens": self.bis.reopens, "start_requests": self.start_requests,
+                            "acks": self.acks}}
         if self.masimo is not None:
             out["masimo_port"] = {**self.masimo.counters(), "lines_skipped": self.lines_skipped}
         if self.research is not None:
@@ -503,12 +582,29 @@ class Bridge:
         return self.counters()
 
 
+def load_start_request(path: Optional[str]) -> Optional[bytes]:
+    """START_REQUEST, or the frames in the file: every byte must belong to a
+    host frame with a right checksum."""
+    if path is None:
+        return START_REQUEST
+    if not os.path.isfile(path):
+        raise ValueError(f"{path} does not exist.")
+    with open(path, "rb") as f:
+        data = f.read()
+    reader = FrameReader()
+    frames = reader.feed(data)
+    if not frames or reader.skipped or reader.buf or any(f.routing != ROUTING_DATA for f in frames):
+        raise ValueError(f"{path} is not a start request: it should hold only host frames (BA AB, routing 1).")
+    return data
+
+
 def run_bridge(bis: str, masimo: Optional[str] = None, research: Optional[str] = None, *,
                baud: int = BIS_BAUD, masimo_baud: int = ASCII_BAUD, ascii_period: float = 5.0,
                record: Optional[str] = None, status: float = 5.0, seconds: Optional[float] = None,
                retry: float = 2.0, resolvers: Optional[Dict[str, Callable[[], Optional[str]]]] = None,
                opener: Callable = open_port, stop: Optional[threading.Event] = None,
-               report: Optional[Callable[[str], None]] = None) -> dict:
+               report: Optional[Callable[[str], None]] = None,
+               start_request: Optional[bytes] = START_REQUEST) -> dict:
     """Run the bridge until Ctrl+C, `stop` or `seconds`. `resolvers` (by role:
     bis, masimo, research) look the device up again on every reopening."""
     resolvers = resolvers or {}
@@ -526,8 +622,9 @@ def run_bridge(bis: str, masimo: Optional[str] = None, research: Optional[str] =
                             report=report)
     if research:
         research_out = Output(port("research", "port 3 (research)", PortSpec("RESEARCH", research, baud)),
-                              report=report)
-    bridge = Bridge(bis_port, research_out, masimo_out, ascii_period=ascii_period, report=report)
+                              report=report, responder=BisAcknowledger())
+    bridge = Bridge(bis_port, research_out, masimo_out, ascii_period=ascii_period, report=report,
+                    start_request=start_request)
     recorder = None
     if record:
         prefix = record
@@ -536,7 +633,11 @@ def run_bridge(bis: str, masimo: Optional[str] = None, research: Optional[str] =
         info = {"bis_port": bis, "masimo_port": masimo, "research_port": research, "baud": baud}
         recorder = bridge.recorder = Recorder(prefix, time.time() - bridge.elapsed(), info)
         report(f"Recording to {prefix}_frames.csv")
-    report("Listening to the BIS (nothing is sent to it). Ctrl+C to stop.")
+    if start_request:
+        report("Listening to the BIS; if it is silent, it gets the start request as VitalRecorder sends it. "
+               "Ctrl+C to stop.")
+    else:
+        report("Listening to the BIS (nothing is sent to it). Ctrl+C to stop.")
     if masimo_out is not None:
         report(f"Port 2: one ASCII line every {ascii_period:g} s from the latest values; "
                f"none while the BIS is silent.")
@@ -549,6 +650,9 @@ def run_bridge(bis: str, masimo: Optional[str] = None, research: Optional[str] =
         mp = counters["masimo_port"]
         report(f"Port 2: {mp['sent']} ASCII lines sent, {mp['not_sent']} not sent, "
                f"{mp['lines_skipped']} skipped (no fresh values), {mp['bytes_received']} bytes received.")
+    bp = counters["bis_port"]
+    if bp["start_requests"]:
+        report(f"Port 1: {bp['start_requests']} start requests sent, {bp['acks']} acknowledgements received.")
     if research_out is not None:
         rp = counters["research_port"]
         report(f"Port 3: {rp['sent']} frames sent, {rp['not_sent']} not sent, "
@@ -573,15 +677,24 @@ def main(argv=None, opener: Callable = open_port, stop: Optional[threading.Event
     parser.add_argument("--status", type=float, default=5.0, help="seconds between status lines (0: none)")
     parser.add_argument("--seconds", type=float, help="stop after this many seconds (default: until Ctrl+C)")
     parser.add_argument("--retry", type=float, default=2.0, help="seconds between attempts to reopen a port")
+    parser.add_argument("--listen-only", action="store_true", help="never send anything to the BIS")
+    parser.add_argument("--start-request", metavar="FILE",
+                        help="start request to send to a silent BIS, as raw bytes (e.g. the _H2D.bin that "
+                             "usbpcap_conversation writes from a capture of VitalRecorder starting the BIS)")
     args = parser.parse_args(argv)
 
+    try:
+        start_request = None if args.listen_only else load_start_request(args.start_request)
+    except ValueError as e:
+        print(e)
+        return 2
     given = [p for p in (args.bis, args.masimo, args.research) if p]
     if len({os.path.normcase(p) for p in given}) != len(given):
         print("Ports 1, 2 and 3 must be different ports.")
         return 2
     run_bridge(args.bis, args.masimo, args.research, baud=args.baud, masimo_baud=args.masimo_baud,
                ascii_period=args.ascii_period, record=args.record, status=args.status,
-               seconds=args.seconds, retry=args.retry, opener=opener, stop=stop)
+               seconds=args.seconds, retry=args.retry, opener=opener, stop=stop, start_request=start_request)
     return 0
 
 

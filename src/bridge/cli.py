@@ -14,8 +14,12 @@ Set up and start the BIS bridge from a terminal (over SSH on the Pi, or on Windo
           so /dev/ttyUSB0, 1, 2 may swap between reboots without harm. An
           adapter that is missing or unplugged is looked for again every 2 s.
   show    The saved assignment and where each adapter is now.
-  check   Listens (never sends) to the BIS adapter, or to the port given, and
-          says whether the BIS sends binary, ASCII or nothing.
+  check   Listens to the BIS adapter, or to the port given, and says whether
+          the BIS sends binary, ASCII or nothing. If it is silent, sends it the
+          start request (as VitalRecorder does) and listens again.
+
+The BIS gets nothing but the start request, and only while it is silent;
+--listen-only on any command: not even that.
 
 Usage:
   python -m src.bridge.cli setup [bis|masimo|research ...] [--config FILE] [--no-check]
@@ -34,8 +38,9 @@ from typing import Callable, Dict, List, Optional, Tuple
 import serial
 
 from src.acquisition.serial_tap import PortSpec, open_port
-from src.bridge.bis_bridge import ASCII_BAUD, BIS_BAUD, FrameReader, run_bridge
-from src.protocols.bis_binary import TYPE_PROCESSED, processed_values
+from src.bridge.bis_bridge import (ASCII_BAUD, BIS_BAUD, START_REQUEST, FrameReader, load_start_request,
+                                   run_bridge)
+from src.protocols.bis_binary import TYPE_PROCESSED, is_ack, processed_values
 from src.utils.serial_ports import describe, list_adapters
 
 CONFIG = "bridge_ports.json"
@@ -114,34 +119,57 @@ def save_config(path: str, roles: Dict[str, dict]) -> None:
 # ---------------------------------------------------------------- checking the BIS
 
 def check_bis(device: str, opener: Callable = open_port, listen_s: float = 3.0,
-              ascii_s: float = 6.0) -> str:
-    """Listens (never sends) and says whether the BIS binary stream is there."""
-    def listen(baud: int, seconds: float) -> bytes:
-        ser = opener(PortSpec("BIS", device, baud, dtr=False, rts=False))
+              ascii_s: float = 6.0, start_request: Optional[bytes] = START_REQUEST) -> str:
+    """Says whether the BIS binary stream is there. Only listens, unless the BIS
+    is silent and a start request is given: then it sends it, as the bridge and
+    VitalRecorder do, and listens again."""
+    def listen(ser, seconds: float) -> bytes:
         data = bytearray()
         end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            data += ser.read(ser.in_waiting or 1)
+        return bytes(data)
+
+    def opened(baud: int):
+        return opener(PortSpec("BIS", device, baud, dtr=False, rts=False))
+
+    def data_frames(data: bytes):
+        return [f for f in FrameReader().feed(data) if not is_ack(f)]
+
+    try:
+        woke = False
+        ser = opened(BIS_BAUD)
         try:
-            while time.monotonic() < end:
-                data += ser.read(ser.in_waiting or 1)
+            data = listen(ser, listen_s)
+            frames = data_frames(data)
+            if not data and start_request:
+                ser.write(start_request)
+                woke = True
+                data = listen(ser, listen_s)
+                frames = data_frames(data)
         finally:
             ser.close()
-        return bytes(data)
-    try:
-        data = listen(BIS_BAUD, listen_s)
-        frames = FrameReader().feed(data)
         if len(frames) >= 3:
             values = [processed_values(f.data)[2] for f in frames
                       if f.msg_type == TYPE_PROCESSED and len(f.data) >= 120]
             bis = values[-1]["bis"] if values else None
             shown = f", BIS {bis:.1f}" if bis is not None else ""
-            return f"OK: BIS binary heard, {len(frames)} frames in {listen_s:g} s{shown}"
-        text = listen(ASCII_BAUD, ascii_s)
+            before = "the BIS was silent; after the start request, " if woke else ""
+            return f"OK: {before}BIS binary heard, {len(frames)} frames in {listen_s:g} s{shown}"
+        ser = opened(ASCII_BAUD)
+        try:
+            text = listen(ser, ascii_s)
+        finally:
+            ser.close()
         if b"|" in text and b"\r\n" in text:
             return "the BIS is sending ASCII (9600): set its serial output to binary"
         if data:
             return f"bytes but no BIS frames at {BIS_BAUD} ({len(data)} bytes): is it the BIS, in binary mode?"
-        return ("nothing heard at 57600 or 9600: is the BIS on, its serial output set to binary and the "
-                "cable in? If it is in binary, it may need VitalRecorder to connect once before it streams "
+        if woke:
+            return ("nothing heard, not even after the start request: is the BIS on, its serial output set "
+                    "to binary and the cable in?")
+        return ("nothing heard at 57600 or 9600. After power-on or a change of mode the BIS stays silent "
+                "until a host sends the start request: run check with --start-request FILE "
                 "(see docs/traductor_bis.md)")
     except (serial.SerialException, OSError, ValueError) as e:
         return f"cannot open {device}: {e}"
@@ -152,7 +180,8 @@ def check_bis(device: str, opener: Callable = open_port, listen_s: float = 3.0,
 def setup(config_path: str, only: Optional[List[str]] = None, check: bool = True,
           ask: Callable[[str], str] = input, out: Callable[[str], None] = print,
           ports_fn: Callable[[], list] = list_adapters, opener: Callable = open_port,
-          sleep: Callable[[float], None] = time.sleep) -> Optional[Dict[str, dict]]:
+          sleep: Callable[[float], None] = time.sleep,
+          start_request: Optional[bytes] = START_REQUEST) -> Optional[Dict[str, dict]]:
     """Asks for each role in turn. Returns the saved roles, or None if cancelled."""
     previous = (load_config(config_path) or {}).get("roles", {})
     todo = [r for r, _ in ROLES if not only or r in only]
@@ -214,8 +243,8 @@ def setup(config_path: str, only: Optional[List[str]] = None, check: bool = True
             if warning:
                 out(f"  Note: {warning}.")
             if role == "bis" and check:
-                out("  Listening to the BIS (nothing is sent)...")
-                out(f"  {check_bis(chosen.device, opener)}")
+                out("  Listening to the BIS...")
+                out(f"  {check_bis(chosen.device, opener, start_request=start_request)}")
             roles[role] = identity(chosen)
             break
 
@@ -249,7 +278,8 @@ def format_roles(roles: Dict[str, dict], ports) -> str:
 
 def start(config_path: str, record: Optional[str] = None, status: float = 5.0,
           seconds: Optional[float] = None, ports_fn: Callable[[], list] = list_adapters,
-          opener: Callable = open_port, stop=None, out: Callable[[str], None] = print) -> int:
+          opener: Callable = open_port, stop=None, out: Callable[[str], None] = print,
+          start_request: Optional[bytes] = START_REQUEST) -> int:
     config = load_config(config_path)
     if not config or "bis" not in config.get("roles", {}):
         out(f"No port 1 (BIS) in {config_path}. Run first: python -m src.bridge.cli setup")
@@ -284,7 +314,7 @@ def start(config_path: str, record: Optional[str] = None, status: float = 5.0,
     resolvers = {role: resolver(saved) for role, saved in roles.items()}
     run_bridge(devices["bis"], devices.get("masimo"), devices.get("research"), record=record,
                status=status, seconds=seconds, resolvers=resolvers, opener=opener, stop=stop,
-               report=lambda line: out(line))
+               report=lambda line: out(line), start_request=start_request)
     return 0
 
 
@@ -307,7 +337,19 @@ def main(argv=None, ask: Callable[[str], str] = input, ports_fn: Callable[[], li
     p_check.add_argument("port", nargs="?", help="port to listen to (default: the saved BIS adapter)")
     for p in sub.choices.values():
         p.add_argument("--config", default=CONFIG, help=f"assignment file (default {CONFIG})")
+    for p in (p_setup, p_start, p_check):
+        p.add_argument("--listen-only", action="store_true", help="never send anything to the BIS")
+        p.add_argument("--start-request", metavar="FILE",
+                       help="start request for a silent BIS, as raw bytes (e.g. the _H2D.bin of a capture "
+                            "of VitalRecorder starting the BIS)")
     args = parser.parse_args(argv)
+    start_request = None
+    if args.command != "show" and not args.listen_only:
+        try:
+            start_request = load_start_request(args.start_request)
+        except ValueError as e:
+            print(e)
+            return 2
 
     def out(line: str) -> None:
         print(line, flush=True)
@@ -319,7 +361,7 @@ def main(argv=None, ask: Callable[[str], str] = input, ports_fn: Callable[[], li
             return 2
         try:
             roles = setup(args.config, args.roles, check=not args.no_check, ask=ask, out=out,
-                          ports_fn=ports_fn, opener=opener)
+                          ports_fn=ports_fn, opener=opener, start_request=start_request)
         except (KeyboardInterrupt, EOFError):
             out("\nNothing saved.")
             return 1
@@ -331,7 +373,8 @@ def main(argv=None, ask: Callable[[str], str] = input, ports_fn: Callable[[], li
             except (KeyboardInterrupt, EOFError):
                 return 0
             if answer in ("", "y", "yes", "s", "si", "sí"):
-                return start(args.config, ports_fn=ports_fn, opener=opener, stop=stop, out=out)
+                return start(args.config, ports_fn=ports_fn, opener=opener, stop=stop, out=out,
+                             start_request=start_request)
             out("Start it later with: python -m src.bridge.cli start")
         return 0
     if args.command == "check":
@@ -347,13 +390,13 @@ def main(argv=None, ask: Callable[[str], str] = input, ports_fn: Callable[[], li
                 out("The BIS adapter is not connected.")
                 return 1
             device = port.device
-        out(f"Listening to {device} (nothing is sent)...")
-        result = check_bis(device, opener)
+        out(f"Listening to {device}...")
+        result = check_bis(device, opener, start_request=start_request)
         out(result)
         return 0 if result.startswith("OK") else 1
     if args.command == "start":
         return start(args.config, record=args.record, status=args.status, seconds=args.seconds,
-                     ports_fn=ports_fn, opener=opener, stop=stop, out=out)
+                     ports_fn=ports_fn, opener=opener, stop=stop, out=out, start_request=start_request)
     config = load_config(args.config)
     if not config:
         out(f"No {args.config} yet. Run: python -m src.bridge.cli setup")

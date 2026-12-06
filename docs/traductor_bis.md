@@ -2,9 +2,9 @@
 
 | Puerto | Hacia | Qué hace |
 | :--- | :--- | :--- |
-| 1 (`--bis`) | El BIS en modo binario | Solo escucha, a 57600 8N1 con DTR y RTS a 0, como VitalRecorder. No le envía nada nunca |
+| 1 (`--bis`) | El BIS en modo binario | Escucha a 57600 8N1 con DTR y RTS a 0, como VitalRecorder. Si el BIS calla 1 s, le envía la petición de arranque que envía VitalRecorder, y la repite cada 5 s mientras siga callado. Nada más (`--listen-only`: ni eso) |
 | 2 (`--masimo`) | Masimo | Una línea ASCII cada 5 s, a 9600 8N1, con los últimos valores del binario. Nada mientras el BIS calla, como un monitor desconectado |
-| 3 (`--research`) | VitalRecorder en el PC de investigación | Reenvía cada trama con el checksum bien, tal cual y en cuanto llega |
+| 3 (`--research`) | VitalRecorder en el PC de investigación | Reenvía cada trama de datos con el checksum bien, tal cual y en cuanto llega. Si VitalRecorder envía su petición de arranque, le contesta con los acuses, como el BIS |
 
 - Si un puerto falla o se desenchufa, lo reabre él solo cada 2 s. Los puertos 2
   y 3 se escriben desde hilos propios: un problema en ellos nunca para el
@@ -172,14 +172,18 @@ py -m src.bridge.cli check COM3
 
 - `the BIS is sending ASCII`: la salida serie del BIS está en ASCII. Cambiarla a
   binario en el menú.
-- `nothing heard`: en binario, el BIS a veces no emite nada (le pasó también al
-  primer `passive_probe`) y empezó a emitir después de que VitalRecorder se
-  conectara. Sospecha: VitalRecorder le envía una petición de arranque al
-  conectarse, que no vimos porque Wireshark no capturaba desde el principio.
-  Para comprobarlo: con el BIS recién puesto en binario y callado, arrancar la
-  captura de Wireshark (USBPcap) **antes** de abrir VitalRecorder, abrirlo hasta
-  que salga la EEG, parar la captura y pasarle `usbpcap_conversation`: los bytes
-  `H2D` son lo que VitalRecorder le envía.
+- `nothing heard`: tras encenderlo o cambiar de modo, el BIS calla hasta que
+  recibe la petición de arranque (`docs/protocolo_bis_binario.md`, "Arranque").
+  `check`, `setup` y `start` se la envían si calla. Mientras la petición no esté
+  en el código, se les da con `--start-request` y el fichero `_H2D.bin` de la
+  captura de VitalRecorder arrancando al BIS:
+
+  ```
+  py -m src.bridge.cli check COM3 --start-request dumps\vr_arranque_H2D.bin
+  ```
+
+- `nothing heard, not even after the start request`: BIS apagado, en otro modo o
+  el cable.
 
 ## Pendiente
 

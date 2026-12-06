@@ -174,6 +174,21 @@ class TestCheckCommand(unittest.TestCase):
             self.assertIn("OK: BIS binary heard", out.getvalue())
 
 
+class TestCheckWakes(unittest.TestCase):
+
+    def test_silent_bis_is_sent_the_start_request(self):
+        from test_bis_bridge import START_REQUEST, FakeBis
+        fake = FakeBis()
+        result = cli.check_bis("COM3", opener=lambda spec: fake, listen_s=0.05, ascii_s=0.05,
+                               start_request=START_REQUEST)
+        self.assertIn("OK: the BIS was silent; after the start request, BIS binary heard", result)
+        self.assertEqual(bytes(fake.written), START_REQUEST)
+        quiet = FakeBis()
+        result = cli.check_bis("COM3", opener=lambda spec: quiet, listen_s=0.05, ascii_s=0.05, start_request=None)
+        self.assertIn("--start-request FILE", result)
+        self.assertEqual(quiet.written, b"")
+
+
 class TestResolvePort(unittest.TestCase):
 
     def test_device_is_looked_up_again_on_reopen(self):

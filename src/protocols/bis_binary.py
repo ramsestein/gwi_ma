@@ -116,6 +116,20 @@ def find_frames(stream: bytes, times: Optional[List[Tuple[int, float]]] = None) 
     return frames, skipped + n - last_end
 
 
+ROUTING_DATA = 1     # data frames, and the host's requests
+ROUTING_ACK = 2      # empty frame, same seq: the BIS acknowledging a host frame
+
+
+def is_ack(frame: Frame) -> bool:
+    return frame.routing == ROUTING_ACK and frame.length == 0
+
+
+def ack_frame(seq: int) -> bytes:
+    """The acknowledgement the BIS sends for the host frame with this seq."""
+    body = SYNC + struct.pack("<HHH", seq & 0xFFFF, 0, ROUTING_ACK)
+    return body + struct.pack("<H", sum(body[2:]) & 0xFFFF)
+
+
 # ---------------------------------------------------------------- checksum
 
 def _crc16(poly: int, init: int, reflect: bool, xorout: int = 0) -> Callable[[bytes], int]:
