@@ -11,7 +11,8 @@ recorded at the same time, which holds the same data already decoded.
     float32, little-endian) and scale, counts how often the decoded value equals
     the `.vital` value at the same time, and reports the best field for each track.
 
-Input: the `_frames.csv` written by src.protocols.bis_binary (or its prefix), the
+Input: a USBPcap capture (.pcapng), or the `_frames.csv` written by
+src.protocols.bis_binary (or its prefix) with the
 capture `_summary.json` next to it for the absolute start time (usbpcap_conversation
 writes `t0`; serial_tap writes `start_time`), and a `.vital` file or a folder of
 them (the one that overlaps the capture is used).
@@ -19,8 +20,12 @@ them (the one that overlaps the capture is used).
 Needs numpy and vitaldb (PC only).
 
 Usage:
-  python -m src.analysis.vital_correlator dumps/vr_binario recordings
+  python -m src.analysis.vital_correlator dumps/vr_binario3.pcapng recordings
+  python -m src.analysis.vital_correlator dumps/vr_binario3 recordings
       [--vital-window 10] [--t0 EPOCH] [--top 1]
+
+With a .pcapng (or a prefix whose .pcapng is newer than its decoded files) it
+decodes the capture itself, so there is no stale intermediate file.
 """
 import argparse
 import csv
@@ -49,6 +54,33 @@ def load_frames(path: str) -> List[Frame]:
     with open(path, newline="") as f:
         return [Frame(int(r["offset"]), bytes.fromhex(r["hex"]), float(r["t_rel_s"]) if r["t_rel_s"] else None)
                 for r in csv.DictReader(f)]
+
+
+def frames_from_capture(path: str) -> Tuple[List[Frame], float]:
+    """BIS frames straight from a USBPcap capture, with times relative to its start."""
+    from src.acquisition.usbpcap_conversation import extract_conversation
+    from src.protocols.bis_binary import find_frames
+    with open(path, "rb") as f:
+        conv = extract_conversation(f.read())
+    t0 = conv.summary["t0"]
+    stream, times = bytearray(), []
+    for m in conv.messages:
+        if m.direction == "D2H" and m.data:
+            times.append((len(stream), m.ts - t0))
+            stream += m.data
+    frames, _ = find_frames(bytes(stream), times)
+    return frames, t0
+
+
+def find_newer_capture(prefix: str) -> Optional[str]:
+    """The prefix's .pcapng/.pcap if it was saved after the decoded files, which are then stale."""
+    frames_path = prefix + "_frames.csv"
+    for ext in (".pcapng", ".pcap"):
+        pcap = prefix + ext
+        if os.path.isfile(pcap) and (not os.path.isfile(frames_path)
+                                     or os.path.getmtime(pcap) > os.path.getmtime(frames_path)):
+            return pcap
+    return None
 
 
 def capture_t0(summary_path: str) -> Optional[float]:
@@ -233,16 +265,30 @@ def main(argv=None) -> int:
         print("Error: needs the vitaldb package: py -m pip install vitaldb")
         return 1
 
-    prefix = args.capture[:-len("_frames.csv")] if args.capture.endswith("_frames.csv") else args.capture
-    frames_path = prefix + "_frames.csv"
-    if not os.path.isfile(frames_path):
-        print(f"Error: {frames_path} does not exist. Run src.protocols.bis_binary on the capture first.")
-        return 1
-    frames = load_frames(frames_path)
+    capture = args.capture
+    if capture.endswith("_frames.csv"):
+        capture = capture[:-len("_frames.csv")]
+    pcap = capture if capture.lower().endswith((".pcapng", ".pcap")) else find_newer_capture(capture)
+    prefix = os.path.splitext(capture)[0] if pcap == capture else capture
+
+    if pcap:
+        if not os.path.isfile(pcap):
+            print(f"Error: {pcap} does not exist.")
+            return 1
+        print(f"Decoding {pcap} directly")
+        frames, t0 = frames_from_capture(pcap)
+        if args.t0 is not None:
+            t0 = args.t0
+    else:
+        frames_path = prefix + "_frames.csv"
+        if not os.path.isfile(frames_path):
+            print(f"Error: {frames_path} does not exist. Pass the .pcapng, or run src.protocols.bis_binary first.")
+            return 1
+        frames = load_frames(frames_path)
+        t0 = args.t0 if args.t0 is not None else capture_t0(prefix + "_summary.json")
     if not frames or frames[0].t is None:
-        print("Error: the frames have no times: decode the _timeline.csv, not the .bin.")
+        print("Error: no BIS frames with times (decode the _timeline.csv or pass the .pcapng, not a .bin).")
         return 1
-    t0 = args.t0 if args.t0 is not None else capture_t0(prefix + "_summary.json")
     if t0 is None:
         print(f"Error: no start time in {prefix}_summary.json; pass --t0.")
         return 1

@@ -142,6 +142,33 @@ class TestVitalCorrelator(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("No readable .vital file", out.getvalue())
 
+    def test_straight_from_pcapng_and_stale_decodes(self):
+        from src.analysis import vital_correlator as vc
+        import test_usbpcap_conversation as tu
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = build(tmp, seconds=20)                    # writes the .vital and a decode
+            # The same frames inside a USBPcap capture from a Prolific adapter, with absolute times.
+            descriptor = bytes([18, 1, 0x10, 0x01, 0, 0, 0, 64]) + struct.pack("<HH", 0x067B, 0x23A3) + bytes(6)
+            pkts = tu.control(1, 3, 5, T0 - 1, tu.setup_packet(0x80, 0x06, 0x0100, 0, 18), in_data=descriptor)
+            frames = vc.load_frames(prefix + "_frames.csv")
+            for i, fr in enumerate(frames):
+                pkts += tu.bulk_in(10 + i, 3, 5, T0 + fr.t, fr.raw)
+            pcap = os.path.join(tmp, "cap.pcapng")
+            with open(pcap, "wb") as f:
+                f.write(tu.pcapng(pkts))
+
+            with redirect_stdout(io.StringIO()) as out:
+                rc = vc.main([pcap, os.path.join(tmp, "recordings")])
+            self.assertEqual(rc, 0, out.getvalue())
+            self.assertIn("Decoding", out.getvalue())
+            with open(os.path.join(tmp, "cap_correlation.json")) as f:
+                bis = json.load(f)["numeric"]["BIS/BIS"][0]
+            self.assertEqual((bis["offset"], bis["match"]), (4, 1.0))
+
+            # Given the prefix, a .pcapng saved after the decode wins over the stale decode.
+            os.utime(pcap, (os.path.getmtime(prefix + "_frames.csv") + 60,) * 2)
+            self.assertEqual(vc.find_newer_capture(prefix), pcap)
+
     def test_lag_search(self):
         from src.analysis import vital_correlator as vc
         rng = np.random.default_rng(0)

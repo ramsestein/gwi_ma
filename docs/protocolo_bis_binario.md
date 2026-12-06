@@ -78,8 +78,12 @@ la onda a `_wave_32.csv` y vuelca los campos de los demás tipos a `_fields_<tip
 Para comparar con el `.vital` grabado a la vez:
 
 ```
-py -m src.analysis.vital_correlator dumps\vr_binario recordings
+py -m src.analysis.vital_correlator dumps\vr_binario3.pcapng recordings
 ```
+
+Con el `.pcapng` decodifica la captura directamente, sin pasar por los ficheros
+intermedios, que pueden haberse quedado viejos si se vuelve a guardar la captura
+con el mismo nombre.
 
 Alinea cada canal de la onda con las pistas de EEG del `.vital` y saca la escala
 en µV por cuenta; para cada pista numérica (BIS, SQI, EMG…) busca qué campo del
