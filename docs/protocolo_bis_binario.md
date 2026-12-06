@@ -88,6 +88,12 @@ Confirmados contra las pistas numéricas del `.vital` (100 % de 115 segundos):
 | 18 | u16 | ¿Impedancia? | Sin confirmar |
 | 20 | u32 | ¿Banderas de artefacto? | Sin confirmar |
 
+El orden es el de los 9 campos de cada bloque de la línea ASCII (SR, SEF,
+BISBIT, BIS, TOTPOW, EMG, SQI, impedancia, banderas), con dos campos más en 8 y
+10 que el ASCII no lleva. La línea de ejemplo de `protocolo_bis_ascii.md` tiene
+valores del mismo tipo que los del binario: el emulador del puerto 2 puede
+sacar cada bloque ASCII del bloque binario correspondiente.
+
 En esa sesión los bloques 1 y 3 fueron iguales: con un solo canal útil, el
 combinado es el canal 1. El correlador también emparejó SR_CH1 con un byte
 suelto (+65), pero es casualidad: SR fue 0 todo el rato y ese byte también.
