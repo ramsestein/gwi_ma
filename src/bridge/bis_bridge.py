@@ -40,7 +40,7 @@ import sys
 import threading
 import time
 from collections import Counter
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional
 
 import serial
 
@@ -53,6 +53,10 @@ BIS_BAUD = 57600
 ASCII_BAUD = 9600
 MAX_LENGTH = 1024        # longest payload accepted; the BIS sends 80 and 134 bytes
 STALE_S = 3.0            # without frames for longer than this, the BIS counts as silent
+SILENCE_HINT_S = 10.0    # with not a single byte from the BIS after this long, say what to check
+SILENCE_HINT = ("port 1: not a single byte from the BIS in {:.0f} s. Check that its serial output is set "
+                "to binary. If it is, it may need VitalRecorder to connect once before it streams "
+                "(see docs/traductor_bis.md).")
 WRITE_TIMEOUT_S = 0.5
 
 
@@ -116,13 +120,19 @@ class FrameReader:
 
 class Port:
     """A serial port that reopens itself, every `retry_s`, after an error or an
-    unplug. Failures are reported once, not on every retry."""
+    unplug. Failures are reported once, not on every retry.
+
+    With `resolve`, the device name is looked up again before every opening
+    (an adapter plugged back in can come back as another /dev/ttyUSBn); it
+    returns None while the adapter is not connected."""
 
     def __init__(self, label: str, spec: PortSpec, opener: Callable = open_port,
                  retry_s: float = 2.0, clock: Callable[[], float] = time.monotonic,
-                 report: Callable[[str], None] = print):
+                 report: Callable[[str], None] = print,
+                 resolve: Optional[Callable[[], Optional[str]]] = None):
         self.label = label
         self.spec = spec
+        self.resolve = resolve
         self.opener = opener
         self.retry_s = retry_s
         self.clock = clock
@@ -142,6 +152,17 @@ class Port:
             return True
         if self.clock() < self.next_try:
             return False
+        if self.resolve is not None:
+            try:
+                device = self.resolve()
+            except Exception as e:                 # never let a lookup stop the bridge
+                device, why = None, f"cannot look up the adapter ({e})"
+            else:
+                why = "adapter not connected"
+            if device is None:
+                self._failed(why)
+                return False
+            self.spec.device = device
         try:
             ser = self.opener(self.spec)
             try:
@@ -354,6 +375,7 @@ class Bridge:
         self.last_frame_t: Optional[float] = None
         self.next_line = ascii_period
         self.lines_skipped = 0                      # ASCII lines not sent: no fresh values
+        self.silence_hinted = False
         self._window = (0.0, 0, Counter())          # for the rates in the status line
 
     def elapsed(self) -> float:
@@ -399,6 +421,11 @@ class Bridge:
         elif not self.bis.is_open:
             time.sleep(0.05)
         self.ascii_tick()
+
+    def check_silence(self) -> None:
+        if not self.silence_hinted and self.bytes_in == 0 and self.elapsed() >= SILENCE_HINT_S:
+            self.silence_hinted = True
+            self.report(SILENCE_HINT.format(self.elapsed()))
 
     def status_line(self) -> str:
         now = self.elapsed()
@@ -458,6 +485,7 @@ class Bridge:
         try:
             while not stop.is_set():
                 self.step()
+                self.check_silence()
                 now = self.elapsed()
                 if next_status is not None and now >= next_status:
                     self.report(self.status_line())
@@ -473,6 +501,61 @@ class Bridge:
             if self.recorder is not None:
                 self.recorder.close(self.counters())
         return self.counters()
+
+
+def run_bridge(bis: str, masimo: Optional[str] = None, research: Optional[str] = None, *,
+               baud: int = BIS_BAUD, masimo_baud: int = ASCII_BAUD, ascii_period: float = 5.0,
+               record: Optional[str] = None, status: float = 5.0, seconds: Optional[float] = None,
+               retry: float = 2.0, resolvers: Optional[Dict[str, Callable[[], Optional[str]]]] = None,
+               opener: Callable = open_port, stop: Optional[threading.Event] = None,
+               report: Optional[Callable[[str], None]] = None) -> dict:
+    """Run the bridge until Ctrl+C, `stop` or `seconds`. `resolvers` (by role:
+    bis, masimo, research) look the device up again on every reopening."""
+    resolvers = resolvers or {}
+    if report is None:
+        def report(line: str) -> None:
+            print(line, flush=True)
+
+    def port(role: str, label: str, spec: PortSpec) -> Port:
+        return Port(label, spec, opener=opener, retry_s=retry, report=report, resolve=resolvers.get(role))
+
+    bis_port = port("bis", "port 1 (BIS)", PortSpec("BIS", bis, baud, dtr=False, rts=False))
+    masimo_out = research_out = None
+    if masimo:
+        masimo_out = Output(port("masimo", "port 2 (Masimo)", PortSpec("MASIMO", masimo, masimo_baud)),
+                            report=report)
+    if research:
+        research_out = Output(port("research", "port 3 (research)", PortSpec("RESEARCH", research, baud)),
+                              report=report)
+    bridge = Bridge(bis_port, research_out, masimo_out, ascii_period=ascii_period, report=report)
+    recorder = None
+    if record:
+        prefix = record
+        if prefix == "auto":
+            prefix = os.path.join("dumps", datetime.datetime.now().strftime("bridge_%Y%m%d_%H%M%S"))
+        info = {"bis_port": bis, "masimo_port": masimo, "research_port": research, "baud": baud}
+        recorder = bridge.recorder = Recorder(prefix, time.time() - bridge.elapsed(), info)
+        report(f"Recording to {prefix}_frames.csv")
+    report("Listening to the BIS (nothing is sent to it). Ctrl+C to stop.")
+    if masimo_out is not None:
+        report(f"Port 2: one ASCII line every {ascii_period:g} s from the latest values; "
+               f"none while the BIS is silent.")
+    counters = bridge.run(seconds=seconds, status_s=status, stop=stop)
+
+    types = ", ".join(f"{t} {n}" for t, n in counters["types"].items()) or "none"
+    report(f"\nStopped after {counters['seconds']:.0f} s: {counters['bytes_in']} bytes, "
+           f"{counters['frames']} frames ({types}), {counters['bad_checksum']} with a bad checksum.")
+    if masimo_out is not None:
+        mp = counters["masimo_port"]
+        report(f"Port 2: {mp['sent']} ASCII lines sent, {mp['not_sent']} not sent, "
+               f"{mp['lines_skipped']} skipped (no fresh values), {mp['bytes_received']} bytes received.")
+    if research_out is not None:
+        rp = counters["research_port"]
+        report(f"Port 3: {rp['sent']} frames sent, {rp['not_sent']} not sent, "
+               f"{rp['bytes_received']} bytes received from the research PC.")
+    if recorder is not None:
+        report(f"Saved {recorder.prefix}_frames.csv and _summary.json")
+    return counters
 
 
 def main(argv=None, opener: Callable = open_port, stop: Optional[threading.Event] = None) -> int:
@@ -496,48 +579,9 @@ def main(argv=None, opener: Callable = open_port, stop: Optional[threading.Event
     if len({os.path.normcase(p) for p in given}) != len(given):
         print("Ports 1, 2 and 3 must be different ports.")
         return 2
-
-    def report(line: str) -> None:
-        print(line, flush=True)
-
-    bis = Port("port 1 (BIS)", PortSpec("BIS", args.bis, args.baud, dtr=False, rts=False),
-               opener=opener, retry_s=args.retry, report=report)
-    masimo = research = None
-    if args.masimo:
-        masimo = Output(Port("port 2 (Masimo)", PortSpec("MASIMO", args.masimo, args.masimo_baud),
-                             opener=opener, retry_s=args.retry, report=report), report=report)
-    if args.research:
-        research = Output(Port("port 3 (research)", PortSpec("RESEARCH", args.research, args.baud),
-                               opener=opener, retry_s=args.retry, report=report), report=report)
-    bridge = Bridge(bis, research, masimo, ascii_period=args.ascii_period, report=report)
-    recorder = None
-    if args.record:
-        prefix = args.record
-        if prefix == "auto":
-            prefix = os.path.join("dumps", datetime.datetime.now().strftime("bridge_%Y%m%d_%H%M%S"))
-        info = {"bis_port": args.bis, "masimo_port": args.masimo, "research_port": args.research,
-                "baud": args.baud}
-        recorder = bridge.recorder = Recorder(prefix, time.time() - bridge.elapsed(), info)
-        report(f"Recording to {prefix}_frames.csv")
-    report("Listening to the BIS (nothing is sent to it). Ctrl+C to stop.")
-    if masimo is not None:
-        report(f"Port 2: one ASCII line every {args.ascii_period:g} s from the latest values; "
-               f"none while the BIS is silent.")
-    counters = bridge.run(seconds=args.seconds, status_s=args.status, stop=stop)
-
-    types = ", ".join(f"{t} {n}" for t, n in counters["types"].items()) or "none"
-    report(f"\nStopped after {counters['seconds']:.0f} s: {counters['bytes_in']} bytes, "
-           f"{counters['frames']} frames ({types}), {counters['bad_checksum']} with a bad checksum.")
-    if masimo is not None:
-        mp = counters["masimo_port"]
-        report(f"Port 2: {mp['sent']} ASCII lines sent, {mp['not_sent']} not sent, "
-               f"{mp['lines_skipped']} skipped (no fresh values), {mp['bytes_received']} bytes received.")
-    if research is not None:
-        rp = counters["research_port"]
-        report(f"Port 3: {rp['sent']} frames sent, {rp['not_sent']} not sent, "
-               f"{rp['bytes_received']} bytes received from the research PC.")
-    if recorder is not None:
-        report(f"Saved {recorder.prefix}_frames.csv and _summary.json")
+    run_bridge(args.bis, args.masimo, args.research, baud=args.baud, masimo_baud=args.masimo_baud,
+               ascii_period=args.ascii_period, record=args.record, status=args.status,
+               seconds=args.seconds, retry=args.retry, opener=opener, stop=stop)
     return 0
 
 

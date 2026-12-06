@@ -10,7 +10,7 @@ REPO_DIR="$HOME/gwi_ma"
 
 echo "== System packages"
 sudo apt-get update -q
-sudo apt-get install -y -q git python3-venv
+sudo apt-get install -y -q git python3-venv tmux
 
 echo "== Serial port access (group dialout)"
 if id -nG "$USER" | grep -qw dialout; then
@@ -39,3 +39,4 @@ cd "$REPO_DIR"
 venv/bin/python -c "import serial; print('pyserial', serial.VERSION)"
 venv/bin/python -m src.utils.serial_ports || true
 echo "Done. Tools run from $REPO_DIR with: venv/bin/python -m src.<layer>.<tool>"
+echo "Bridge: $REPO_DIR/pi/bridge.sh setup, then $REPO_DIR/pi/bridge.sh start"

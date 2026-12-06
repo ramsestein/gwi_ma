@@ -219,6 +219,20 @@ class TestBridge(unittest.TestCase):
         self.assertIn("port 2 open: 1 lines, 1 skipped", bridge.status_line())
 
 
+class TestSilence(unittest.TestCase):
+
+    def test_hint_once_when_the_bis_sends_nothing(self):
+        clock, lines = Clock(), []
+        bis = bb.Port("1", PortSpec("BIS", "COM3", 57600), opener=lambda s: FakeSerial(), report=lambda l: None)
+        bridge = bb.Bridge(bis, clock=clock, report=lines.append)
+        for t in (1, 9, 11, 30):
+            clock.now = t
+            bridge.step()
+            bridge.check_silence()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("not a single byte from the BIS in 11 s", lines[0])
+
+
 class TestBridgeOnPty(unittest.TestCase):
 
     def setUp(self):

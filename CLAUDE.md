@@ -31,7 +31,14 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   one ASCII line every 5 s from the latest 0x34 values (none while the BIS is
   silent); port 3 forwards checksum-valid frames to VitalRecorder. Ports 2/3 run
   in their own threads and all ports reopen on their own; `--record` writes
-  bis_binary's `_frames.csv`. Usage and bench tests: `docs/traductor_bis.md`. Decoder: `src/protocols/bis_binary.py`;
+  bis_binary's `_frames.csv`. Usage and bench tests: `docs/traductor_bis.md`.
+- Setup and start from a terminal (SSH on the Pi): `src/bridge/cli.py`
+  (`setup` assigns adapters by plugging them one at a time and saves
+  `bridge_ports.json`, gitignored; `start`, `show`, `check`). Adapters are found by
+  serial number, else USB socket. Pi wrapper: `pi/bridge.sh`.
+- Open: after the ASCII session the bridge heard nothing at all on COM3 (as the first
+  binary probe; that time it streamed after VitalRecorder connected). Suspected start
+  request from VitalRecorder not captured yet (capture from before opening it). Decoder: `src/protocols/bis_binary.py`;
   check against `.vital`: `src/analysis/vital_correlator.py`; notes in
   `docs/protocolo_bis_binario.md`. The user keeps `.vital` files in `recordings/`
   (gitignored, on their PC).

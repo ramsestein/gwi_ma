@@ -93,6 +93,7 @@ puerto serie tiene que ir aislado.
 | Herramienta | Uso |
 | :--- | :--- |
 | `bis_bridge` | El traductor: escucha el binario del BIS (puerto 1), emula el ASCII hacia Masimo (puerto 2) y reenvía las tramas a VitalRecorder (puerto 3); reabre los puertos solo, muestra los últimos valores y graba (`docs/traductor_bis.md`) |
+| `bridge.cli` | Asistente del traductor para la terminal (SSH en la Pi): asigna los adaptadores enchufándolos de uno en uno, arranca, muestra la asignación y comprueba si el BIS emite (`pi/bridge.sh`) |
 | `bis_ascii` | Construye la línea ASCII del BIS a partir del binario y resume una captura ASCII (formato, periodo, rango de cada campo) para comparar la real con la emulada |
 | `vital_correlator` | Compara la captura decodificada con el `.vital`: escala de la EEG y qué campo es cada valor (BIS, SQI, EMG, SR, SEF…) |
 | `bis_binary` | Decodificador del binario del BIS: tramas, checksum, tipos, onda de EEG y campos (`docs/protocolo_bis_binario.md`) |

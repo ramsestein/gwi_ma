@@ -27,6 +27,45 @@
 
 El mismo código funciona en Windows y en la Pi; solo necesita `pyserial`.
 
+## Asistente: asignar los adaptadores y arrancar
+
+`src/bridge/cli.py` evita tener que saber qué `/dev/ttyUSBn` o `COMn` es cada
+adaptador:
+
+| Comando | Qué hace |
+| :--- | :--- |
+| `setup` | Pide los tres papeles por orden (BIS, Masimo, PC de investigación). En cada uno enchufas su adaptador y pulsas Enter: el que acaba de aparecer queda asignado. También vale escribir el número de uno ya conectado, `s` para saltar ese papel o `q` para salir sin guardar. Tras asignar el BIS lo escucha y dice si llega el binario. Guarda la asignación en `bridge_ports.json` y ofrece arrancar |
+| `setup masimo` | Reasigna solo ese papel (también `bis` o `research`) |
+| `start` | Arranca el traductor con la asignación guardada (`--record` para grabar) |
+| `show` | La asignación y dónde está ahora cada adaptador |
+| `check [PUERTO]` | Escucha el adaptador del BIS (o el puerto dado) y dice si el BIS manda binario, ASCII o nada. No envía nada |
+
+Cada adaptador se reconoce por su número de serie (los FTDI lo tienen) o, si no
+tiene uno propio (muchos Prolific), por la toma USB donde está enchufado. Por
+eso da igual que `/dev/ttyUSB0`, `1` y `2` cambien de orden al reiniciar, pero
+**un adaptador sin número de serie tiene que ir siempre en la misma toma**. Si un
+adaptador falta o se desenchufa, el traductor lo sigue buscando cada 2 s.
+
+En la Pi, por SSH desde el PC (`-t` porque hace preguntas):
+
+```
+ssh -t bisbridge ~/gwi_ma/pi/bridge.sh setup
+```
+
+Para que siga funcionando al cerrar el SSH, dentro de tmux. Ctrl+B y luego D lo
+deja en marcha; el mismo comando vuelve a entrar:
+
+```
+ssh -t bisbridge tmux new -A -s puente ~/gwi_ma/pi/bridge.sh start
+```
+
+`pi/bridge.sh` ejecuta `python -m src.bridge.cli` con el entorno de la Pi.
+`pi/setup.sh` instala tmux. En Windows:
+
+```
+py -m src.bridge.cli setup
+```
+
 ## Prueba 1: solo el puerto 1
 
 El BIS en modo binario en COM3 y VitalRecorder cerrado (un puerto COM no se puede
@@ -122,6 +161,25 @@ Pi unido por null-modem al adaptador del PC de VitalRecorder:
 ```
 python -m src.bridge.bis_bridge --bis /dev/ttyUSB0 --research /dev/ttyUSB1 --record
 ```
+
+## Si el BIS no manda nada
+
+El traductor avisa si en 10 s no llega ni un byte. `check` dice qué pasa:
+
+```
+py -m src.bridge.cli check COM3
+```
+
+- `the BIS is sending ASCII`: la salida serie del BIS está en ASCII. Cambiarla a
+  binario en el menú.
+- `nothing heard`: en binario, el BIS a veces no emite nada (le pasó también al
+  primer `passive_probe`) y empezó a emitir después de que VitalRecorder se
+  conectara. Sospecha: VitalRecorder le envía una petición de arranque al
+  conectarse, que no vimos porque Wireshark no capturaba desde el principio.
+  Para comprobarlo: con el BIS recién puesto en binario y callado, arrancar la
+  captura de Wireshark (USBPcap) **antes** de abrir VitalRecorder, abrirlo hasta
+  que salga la EEG, parar la captura y pasarle `usbpcap_conversation`: los bytes
+  `H2D` son lo que VitalRecorder le envía.
 
 ## Pendiente
 

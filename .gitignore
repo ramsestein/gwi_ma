@@ -37,3 +37,6 @@ capture_*.csv
 .idea/
 *.vital
 recordings/
+
+# Bridge adapter assignment (local to each machine)
+bridge_ports.json
