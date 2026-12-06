@@ -24,6 +24,7 @@ class DeepSeekAgent:
         # Tool Mapping
         self.TOOL_MAP = {
             'serial_scanner': 'connection.serial_scanner',
+            'passive_probe': 'connection.passive_probe',
             'baud_detector': 'connection.baud_detector',
             'flow_control_scanner': 'connection.flow_control_scanner',
             'physical_forensics': 'connection.physical_forensics',

@@ -2,6 +2,9 @@
 Use these tools by outputting the corresponding JSON function call.
 
 ## Connection Tools
+- **passive_probe**
+  - *Description*: Listens to a port at every baud rate and format without sending anything, and says whether the device talks on its own, at which setting, text or binary, burst size, period and header. Saves one .bin per setting and a summary JSON.
+  - *Arguments*: "<port> [--bauds 9600,57600] [--formats 8N1,7E1] [--listen 5] [--control on|off|all]"
 - **serial_scanner**
   - *Description*: Lists available COM ports.
   - *Arguments*: "" (empty string)

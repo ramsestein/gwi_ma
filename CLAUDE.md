@@ -14,13 +14,20 @@ PC (BIS <-> PC <-> Masimo) before moving to the Pi. Plan, phases and open
 decisions: `docs/plan_puente_bis.md`. Windows setup: `docs/preparar_windows.md`.
 Read them before working on this project.
 
+The BIS available now is Medtronic's new model (exact name to be confirmed,
+possibly BIS Advance), which VitalRecorder may not support. It is being audited
+from scratch first (plan phase 1.0): menu options, `passive_probe` to see whether
+it talks on its own, then VitalRecorder with Wireshark to see what it requests.
+
 Key decisions so far:
 - The Pi is the only host of the BIS. Ports 2 and 3 are served from the Pi's
   latest data; no request-by-request translation, so Masimo never depends on the
   research PC.
 - Protocols are learnt with only a PC and the BIS (no Masimo yet): ASCII by
   logging what the BIS emits, binary by capturing VitalRecorder's USB traffic.
-- VitalRecorder `.vital` files are the ground truth for decoding.
+- VitalRecorder `.vital` files are the ground truth for decoding, when VitalRecorder
+  supports the device; otherwise screen values and the device's own export.
+- Active probing (sending bytes to the BIS) only on the bench, never with a patient.
 - Which binary mode (Vista Binary or Legacy Binary) is still to be decided.
 - Masimo acceptance of the emulated ASCII is validated only once a Masimo unit
   is available.

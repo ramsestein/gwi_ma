@@ -30,6 +30,12 @@ BIS VISTA ⇄ [1: binario, la Pi es el host] ⇄ Raspberry Pi ⇄ [2: ASCII, la 
 - **Decidido:** el puerto 3 sale en Vista Binary, para mantener los drivers y
   formatos de los ordenadores que ya se usan.
 
+**Modelo nuevo.** El BIS que tenemos ahora es el modelo nuevo de Medtronic
+(nombre exacto por confirmar, posiblemente el BIS Advance), y puede que
+VitalRecorder no lo soporte. Por eso la fase 1 empieza por auditarlo desde cero
+(fase 1.0). Si VitalRecorder no lo lee, el puerto 3 gana aún más sentido: la Pi
+traduciría el protocolo del modelo nuevo a uno que VitalRecorder ya conoce.
+
 Los protocolos no son públicos. Los aprendemos solo con el PC y el BIS:
 
 - el **ASCII**, registrando lo que emite el BIS;
@@ -81,6 +87,7 @@ puerto serie tiene que ir aislado.
 
 | Herramienta | Uso |
 | :--- | :--- |
+| `passive_probe` | Escucha un puerto a todas las velocidades y formatos sin enviar nada, y dice si el equipo habla solo, a qué velocidad, en texto o binario, con qué ráfagas y cabecera |
 | `serial_tap` | Captura con marca de tiempo de uno o dos puertos, en Windows o en la Pi. Modo escucha (Y pasiva, nunca escribe) o modo puente (reenvía entre los dos puertos). Marcas de evento tecleadas. Mismo formato de `_timeline.csv` que `usbpcap_conversation` |
 | `serial_loopback` | Prueba en bucle entre dos adaptadores unidos por null-modem: tramas perdidas o corruptas y retardo, a varias velocidades |
 | `serial_ports` | Lista los adaptadores USB-serie y genera las reglas udev de nombres fijos |
@@ -113,6 +120,10 @@ en el PC de análisis).
 ### Información y gestiones (empezar ya, tardan)
 
 - Manual del BIS VISTA: apartados del protocolo serie y del menú de mantenimiento.
+- Modelo nuevo: manual del operador y de servicio (salidas de datos, conectores,
+  modos del puerto serie), si es compatible con los protocolos del BIS VISTA, y si
+  su software de exportación de casos (BIS Advance Connect, si es ese modelo)
+  sirve como referencia de valores y EEG.
 - Medtronic: especificación de los protocolos ASCII, Vista Binary y Legacy Binary,
   y qué sale por el USB tipo B.
 - Masimo: qué espera su driver del BIS en ASCII (velocidad, formato, si envía
@@ -147,6 +158,31 @@ en Windows (prototipo, fase 3) y en la Pi (fase 4).
 
 **Material y gestiones:** comprar lo que falte y lanzar las consultas a Medtronic,
 Masimo y Electromedicina.
+
+### Fase 1.0: reconocer el modelo nuevo (auditoría desde cero)
+
+Sin VitalRecorder no hay `.vital` de referencia, así que primero hay que saber
+cómo habla el equipo. Todo lo de esta fase solo escucha, salvo el punto 4.
+
+1. **Menú del monitor:** qué opciones de salida serie o de datos ofrece (modos,
+   velocidad) y qué conectores tiene (DB-9, USB tipo B, red). Fotos del menú y de
+   la parte trasera.
+2. **¿Habla solo?** `passive_probe` en el puerto, una vez por cada modo de salida
+   del menú. Dice velocidad, texto o binario, ráfagas, periodo y cabecera:
+   `py -m src.connection.passive_probe COM3`. Si sale `SILENT`, repetir con
+   `--listen 15 --control all`.
+3. **VitalRecorder con su driver BIS** sobre ese puerto, con Wireshark capturando.
+   Aunque no reciba nada, la captura muestra qué pide VitalRecorder (el protocolo
+   del BIS VISTA) y si el equipo nuevo contesta.
+4. **Si calla y VitalRecorder no lo despierta:** sondeo activo, **solo en banco y
+   sin paciente**, enviando peticiones conocidas (las que envía VitalRecorder en
+   el punto 3) y viendo si contesta. Herramienta por escribir cuando haga falta.
+5. **Si habla:** sesiones largas con `serial_tap` y marcas de evento, recorriendo
+   los estados de la fase 1. Como referencia de valores: fotos o vídeo de la
+   pantalla con la hora, y la exportación del propio equipo si la tiene.
+
+**Sale cuando** sabemos, para cada modo de salida: si habla solo o hay que
+pedirle, la velocidad y el formato, y si es texto o binario.
 
 ### Fase 1: el BIS conectado al PC, en cada modo
 
@@ -249,6 +285,9 @@ directa.
 
 | Decisión | Se resuelve en |
 | :--- | :--- |
+| Modelo nuevo: ¿qué salidas tiene, habla solo y lo soporta VitalRecorder? | Fase 1.0 |
+| Modelo nuevo: ¿su ASCII es el mismo que el del BIS VISTA que lee Masimo? | Fase 1.0 y Masimo |
+| ¿Queda algún BIS VISTA para capturar el Vista Binary que emulará el puerto 3? | Fase 1.0 |
 | ¿El BIS emite ASCII por sí solo o espera una petición? | Fase 1 |
 | ¿En qué modo binario recibe VitalRecorder la curva? | Fase 1 |
 | Modo binario del puerto 1 (BIS) y del puerto 3 (VitalRecorder): Vista Binary o Legacy Binary | Fase 1 |
