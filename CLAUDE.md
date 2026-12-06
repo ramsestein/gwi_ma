@@ -24,7 +24,10 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   µV = 0.05·counts + 161.7 (offset unexplained), ch1 = EEG1, ch2 = EEG2; 0x34 has
   3 blocks of 24 B at data +48/+72/+96 (ch1, ch2, combined) with SEF ×0.01 at b+2,
   BIS ×0.1 at b+6, TOTPOW ×0.01 at b+12, EMG ×0.01 at b+14, SQI ×0.1 at b+16;
-  SR, BISBIT, impedances and flags still unconfirmed.
+  SR, BISBIT, impedances and flags still unconfirmed. Decoder:
+  `src/protocols/bis_binary.py`; check against `.vital`:
+  `src/analysis/vital_correlator.py`; notes in `docs/protocolo_bis_binario.md`.
+  The user keeps `.vital` files in `recordings/` (gitignored, on their PC).
 - ASCII line ends in CR LF NUL; each ASCII block is the binary block printed
   (`src/protocols/bis_ascii.py` builds it and rebuilds real lines byte for byte).
 - Translator: `src/bridge/bis_bridge.py`. Port 1 listens to the BIS; port 2 sends
@@ -38,10 +41,7 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   serial number, else USB socket. Pi wrapper: `pi/bridge.sh`.
 - Open: after the ASCII session the bridge heard nothing at all on COM3 (as the first
   binary probe; that time it streamed after VitalRecorder connected). Suspected start
-  request from VitalRecorder not captured yet (capture from before opening it). Decoder: `src/protocols/bis_binary.py`;
-  check against `.vital`: `src/analysis/vital_correlator.py`; notes in
-  `docs/protocolo_bis_binario.md`. The user keeps `.vital` files in `recordings/`
-  (gitignored, on their PC).
+  request from VitalRecorder not captured yet (capture from before opening it).
 
 Key decisions so far:
 - The Pi is the only host of the BIS. Ports 2 and 3 are served from the Pi's
