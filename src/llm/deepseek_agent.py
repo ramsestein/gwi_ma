@@ -48,6 +48,7 @@ class DeepSeekAgent:
             'entropy_analyzer': 'analysis.entropy_analyzer',
             'lut_detector': 'analysis.lut_detector',
             'protocol_analyzer': 'analysis.protocol_analyzer',
+            'vital_correlator': 'analysis.vital_correlator',
 
             'visualizer': 'signals.visualizer',
             'waveform_profiler': 'signals.waveform_profiler',

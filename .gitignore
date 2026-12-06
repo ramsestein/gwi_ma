@@ -36,3 +36,4 @@ capture_*.csv
 .vscode/
 .idea/
 *.vital
+recordings/

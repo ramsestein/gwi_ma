@@ -100,7 +100,11 @@ def analyse(chunks: List[Chunk], seconds: float, gap_s: float = 0.03) -> Dict:
     repeats = len(bursts) - len({b for _, b in bursts})
 
     text = printable * (1.0 if lines else 0.8)
-    framing = size_share if len(bursts) >= 3 else 0.0
+    # Fixed-size bursts, or bursts that always start with the same sync bytes
+    # (frames of several sizes, sometimes glued together) both show framing.
+    header_share = header_count / len(bursts)
+    sync = header_share if header not in (b"\x00\x00", b"\xff\xff") and header_share >= 0.9 else 0.0
+    framing = max(size_share, sync) if len(bursts) >= 3 else 0.0
     penalty = min(1.0, max(0.0, run_ratio - RUN_BASELINE) * 5)
     score = round(100 * max(text, framing) * (1 - penalty))
 
@@ -117,7 +121,7 @@ def analyse(chunks: List[Chunk], seconds: float, gap_s: float = 0.03) -> Dict:
         size_max=max(sizes),
         period_s=round(period, 3) if period is not None else None,
         header=header.hex(),
-        header_share=round(header_count / len(bursts), 3),
+        header_share=round(header_share, 3),
         repeats=repeats,
         score=score,
         first_burst=bursts[0][1][:64].hex(),

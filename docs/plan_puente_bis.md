@@ -89,6 +89,7 @@ puerto serie tiene que ir aislado.
 
 | Herramienta | Uso |
 | :--- | :--- |
+| `vital_correlator` | Compara la captura decodificada con el `.vital`: escala de la EEG y qué campo es cada valor (BIS, SQI, EMG, SR, SEF…) |
 | `bis_binary` | Decodificador del binario del BIS: tramas, checksum, tipos, onda de EEG y campos (`docs/protocolo_bis_binario.md`) |
 | `passive_probe` | Escucha un puerto a todas las velocidades y formatos sin enviar nada, y dice si el equipo habla solo, a qué velocidad, en texto o binario, con qué ráfagas y cabecera |
 | `serial_tap` | Captura con marca de tiempo de uno o dos puertos, en Windows o en la Pi. Modo escucha (Y pasiva, nunca escribe) o modo puente (reenvía entre los dos puertos). Marcas de evento tecleadas. Mismo formato de `_timeline.csv` que `usbpcap_conversation` |
@@ -109,7 +110,6 @@ puerto serie tiene que ir aislado.
 
 | Herramienta | Fase | Qué hace |
 | :--- | :--- | :--- |
-| `vital_correlator` | 2 | Lee el `.vital` con la librería `vitaldb` y localiza en los bytes las muestras de EEG y los valores de BIS, SQI, EMG, SR, SEF… |
 | Decodificador binario del BIS | 2 | Definición del protocolo y decodificador, validado contra los `.vital` |
 | Cliente BIS (puerto 1) | 3 | La Pi hace de host del BIS en lugar de VitalRecorder |
 | Emulador ASCII (puerto 2) | 3 | Genera la salida ASCII del BIS, validada contra las capturas reales |

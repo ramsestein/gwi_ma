@@ -9,8 +9,9 @@ EEG con este modo.
 - **57600 baudios, 8N1.** VitalRecorder abre el puerto con **DTR y RTS a 0**.
 - **VitalRecorder no envía nada**: 0 bytes del PC al monitor en toda la sesión. El
   monitor empieza a mandar en cuanto se abre el puerto.
-- `passive_probe`, que abre el puerto con DTR y RTS a 1, no recibió nada en este
-  modo. Por comprobar si es por eso: `--control all` a 57600.
+- `passive_probe` también lo recibe, sin enviar nada y con cualquier combinación
+  de DTR y RTS: 862 B/s. El monitor emite por sí solo; no hace falta pedirle
+  nada. Un primer intento en binario no recibió nada, por causa desconocida.
 - Todo llega en tramas que empiezan por `BA AB`:
   - 8 por segundo, de 90 bytes, tipo `0x32`;
   - 1 por segundo, de 142 bytes, tipo `0x34`.
@@ -56,10 +57,21 @@ py -m src.protocols.bis_binary dumps\vr_binario_timeline.csv
 Separa las tramas, identifica el checksum, cuenta los tipos y sus ritmos, extrae
 la onda a `_wave_32.csv` y vuelca los campos de los demás tipos a `_fields_<tipo>.csv`.
 
+Para comparar con el `.vital` grabado a la vez:
+
+```
+py -m src.analysis.vital_correlator dumps\vr_binario recordings
+```
+
+Alinea cada canal de la onda con las pistas de EEG del `.vital` y saca la escala
+en µV por cuenta; para cada pista numérica (BIS, SQI, EMG…) busca qué campo del
+tipo 0x34, con qué lectura y escala, coincide con ella.
+
 ## Por verificar
 
 - [ ] Checksum.
 - [ ] Escala de la EEG (µV por cuenta) contra el `.vital`.
 - [ ] Qué es cada campo del tipo 0x34, contra el `.vital` y la pantalla.
-- [ ] Si el monitor necesita DTR y RTS a 0 para hablar.
+- [ ] Por qué el primer `passive_probe` en binario no recibió nada (¿el monitor
+      tarda en empezar tras cambiar de modo?).
 - [ ] Otros tipos de mensaje: sin sensor, chequeo de impedancias, errores.

@@ -129,6 +129,21 @@ class TestVerdict(unittest.TestCase):
         text = "\n".join(pp.verdict([self.entry(57600, chunks)]))
         self.assertIn("enough to carry raw EEG", text)
 
+    def test_frames_of_two_sizes_with_a_common_sync(self):
+        # As the BIS binary mode: 90-byte frames 8/s and a 142-byte one 1/s, often glued to the next.
+        rng = random.Random(3)
+        chunks = []
+        for s in range(5):
+            for k in range(8):
+                body = b"\xba\xab" + bytes(rng.randrange(256) for _ in range(88))
+                if k == 7:
+                    body += b"\xba\xab" + bytes(rng.randrange(256) for _ in range(140))
+                chunks.append((s + k * 0.125, body))
+        text = "\n".join(pp.verdict([self.entry(57600, chunks)]))
+        self.assertIn("TALKS BINARY on its own at 57600 8N1", text)
+        self.assertIn("most start with baab", text)
+        self.assertIn("enough to carry raw EEG", text)
+
     def test_repeated_packets_suggest_waiting_for_an_ack(self):
         same = [binary_packets(1)[0]] * 6
         text = "\n".join(pp.verdict([self.entry(57600, received(same, 57600, 57600))]))

@@ -46,6 +46,10 @@ Use these tools by outputting the corresponding JSON function call.
   - *Description*: Decodes the BIS binary stream: BA AB frames, checksum search, message types and rates, EEG waveform to CSV, int16 fields of the other types to CSV.
   - *Arguments*: "<timeline.csv or D2H.bin> [prefix] [--show 2]"
 
+- **vital_correlator**
+  - *Description*: Compares a decoded BIS capture with the .vital recorded at the same time: EEG channel-to-track match and microvolt scale, and which field of the other message types matches each numeric track.
+  - *Arguments*: "<decoded capture prefix> <.vital file or folder> [--top 1]"
+
 ## Framing Tools
 - **framing_scanner**
   - *Description*: Detects SLIP, HDLC, ASCII, MIB signatures.
