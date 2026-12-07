@@ -180,17 +180,17 @@ ritmo del monitor: 8 tramas 0x32 y 1 trama 0x34 por segundo, unos 862 B/s.
 - `--no-sensor`: como sin sensor (todo `0x8000`). `--started`: emite desde el
   principio, como un monitor ya arrancado.
 
-Dos adaptadores unidos por un null-modem, en el mismo PC. Primero el cable:
+Dos adaptadores unidos por un null-modem, en el mismo PC:
 
 ```
-py -m src.utils.serial_loopback COM4 COM5 --baud 57600
+py -m src.bridge.bis_simulator
 ```
 
-Luego el simulador en uno, y en VitalRecorder el BIS en el otro:
-
-```
-py -m src.bridge.bis_simulator COM4
-```
+Enseña los puertos conectados y pregunta cuál emite (el del simulador) y cuál
+recibe (el de VitalRecorder): se escribe su número, o se enchufa su USB cuando
+lo pide y se pulsa Enter. Prueba el cable en los dos sentidos, dice en qué
+puerto poner el BIS en VitalRecorder y arranca. Con los puertos ya sabidos:
+`py -m src.bridge.bis_simulator COM4 --vr COM6`.
 
 **Bien si** VitalRecorder muestra las dos curvas y el BIS subiendo y bajando.
 

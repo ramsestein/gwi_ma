@@ -5,6 +5,7 @@ import threading
 import time
 import unittest
 from contextlib import redirect_stdout
+from types import SimpleNamespace
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -83,7 +84,7 @@ class TestSimulator(unittest.TestCase):
         s = sim.BisSimulator(started=True, report=lines.append)
         out = s.tick(0.0) + s.tick(1.0)
         self.assertEqual(s.feed(out, 1.0), b"")
-        self.assertIn("looped back", lines[0])
+        self.assertIn("en lazo", lines[0])
 
     def test_no_burst_after_a_stuck_port(self):
         s = sim.BisSimulator(started=True, report=lambda l: None)
@@ -114,7 +115,7 @@ class TestOnPorts(unittest.TestCase):
         self.assertEqual([is_ack(f) for f in frames[:2]], [True, True])
         data = [f for f in frames if not is_ack(f)]
         self.assertGreaterEqual(len(data), 9)
-        self.assertIn("What the host sent: " + START_REQUEST.hex(" "), out.getvalue())
+        self.assertIn("Petición de arranque de VitalRecorder: " + START_REQUEST.hex(" "), out.getvalue())
 
     def test_the_bridge_check_wakes_the_simulator(self):
         cable = NullModem()
@@ -140,7 +141,88 @@ class TestOnPorts(unittest.TestCase):
         finally:
             plug.close()
         self.assertEqual(s.acks, 0)
-        self.assertTrue(any("looped back" in l for l in lines))
+        self.assertTrue(any("en lazo" in l for l in lines))
+
+
+def port(device, vid=0x0403, pid=0x6001, serial_number=None, location="1-2"):
+    return SimpleNamespace(device=device, vid=vid, pid=pid, serial_number=serial_number, location=location,
+                           product="USB Serial Port", description="USB Serial Port")
+
+
+class TestCable(unittest.TestCase):
+
+    def test_null_modem_both_ways(self):
+        cable = NullModem()
+        try:
+            to_vr, from_vr, lines = sim.check_cable(cable.a.path, cable.b.path)
+        finally:
+            cable.close()
+        self.assertEqual((to_vr, from_vr), (True, True), lines)
+
+    def test_not_connected(self):
+        a, b = PtyPort(), PtyPort()
+        try:
+            to_vr, from_vr, lines = sim.check_cable(a.path, b.path, timeout=0.2)
+        finally:
+            a.close()
+            b.close()
+        self.assertEqual((to_vr, from_vr), (False, False))
+        self.assertIn("null-modem", " ".join(lines))
+
+
+class TestChoosePorts(unittest.TestCase):
+
+    def test_pick_by_number_then_plug_the_other_end(self):
+        cable = NullModem()
+        connected = [port(cable.a.path)]
+        answers = ["1"]
+
+        def ask(prompt):
+            answer = answers.pop(0) if answers else ""
+            if not answers and len(connected) == 1 and "s = saltar" in prompt:
+                connected.append(port(cable.b.path, location="1-3"))     # plugs the other USB in, then Enter
+            return answer
+
+        def vitalrecorder():
+            time.sleep(1.0)
+            cable.b.write(START_REQUEST)
+        try:
+            with redirect_stdout(io.StringIO()) as out:
+                threading.Thread(target=vitalrecorder, daemon=True).start()
+                rc = sim.main(["--seconds", "2", "--status", "0"], ask=ask, ports_fn=lambda: list(connected),
+                              sleep=lambda s: None)
+        finally:
+            cable.close()
+        text = out.getvalue()
+        self.assertEqual(rc, 0, text)
+        self.assertIn(f"Emite: {cable.a.path}", text)
+        self.assertIn(f"Ha aparecido {cable.b.path}", text)
+        self.assertIn(f"Recibe: {cable.b.path}", text)
+        self.assertIn(f"{cable.a.path} -> {cable.b.path}: bien", text)
+        self.assertIn(f"En VitalRecorder, pon el BIS en {cable.b.path}", text)
+
+    def test_choose_port_messages(self):
+        from src.utils.serial_ports import choose_port
+        answers = ["7", "x", "", "2"]
+        lines = []
+        got = choose_port("¿Cuál?", ask=lambda p: answers.pop(0), out=lines.append,
+                          ports_fn=lambda: [port("COM3"), port("COM4")], sleep=lambda s: None)
+        self.assertEqual(got, "COM4")
+        text = "\n".join(lines)
+        self.assertIn("No hay un 7 en la lista", text)
+        self.assertIn("No ha aparecido ningún puerto nuevo", text)
+        self.assertIn("1. COM3", text)
+
+    def test_cable_without_data_asks_before_starting(self):
+        a, b = PtyPort(), PtyPort()
+        try:
+            with redirect_stdout(io.StringIO()) as out:
+                rc = sim.main([a.path, "--vr", b.path], ask=lambda p: "n")
+        finally:
+            a.close()
+            b.close()
+        self.assertEqual(rc, 1)
+        self.assertIn("no llega nada", out.getvalue())
 
 
 if __name__ == "__main__":

@@ -19,7 +19,8 @@ Usage:
 import argparse
 import re
 import sys
-from typing import Dict, List, Optional
+import time
+from typing import Callable, Dict, List, Optional
 
 from serial.tools import list_ports
 
@@ -79,8 +80,61 @@ def describe(port) -> str:
     serial_number = getattr(port, "serial_number", None) or "-"
     location = getattr(port, "location", None) or "-"
     product = getattr(port, "product", None) or getattr(port, "description", "") or ""
-    return (f"{port.device:<14} {port.vid:04x}:{port.pid:04x}  serial={serial_number:<12} "
-            f"usb={location:<10} {product}")
+    vid, pid = getattr(port, "vid", None), getattr(port, "pid", None)
+    ids = f"{vid:04x}:{pid:04x}" if vid is not None and pid is not None else "-        "
+    return f"{port.device:<14} {ids}  serial={serial_number:<12} usb={location:<10} {product}"
+
+
+def all_ports() -> List:
+    """Every serial port the system has now (USB adapters and built-in ones)."""
+    return sorted(list_ports.comports(), key=lambda p: p.device)
+
+
+def choose_port(question: str, ask: Callable[[str], str] = input, out: Callable[[str], None] = print,
+                ports_fn: Callable[[], List] = all_ports, sleep: Callable[[float], None] = time.sleep,
+                exclude=(), allow_skip: bool = False, wait_s: float = 5.0):
+    """Lists the ports connected now and asks for one: its number, or Enter
+    after plugging its USB adapter in (the port that appears is the one).
+    Returns the port's device name, or None if skipped ("s")."""
+    while True:
+        before = ports_fn()
+        free = [p for p in before if p.device not in exclude]
+        if free:
+            out("  Puertos conectados:")
+            for k, p in enumerate(free, 1):
+                out(f"    {k}. {describe(p)}")
+        elif before:
+            out("  No hay ningún otro puerto conectado.")
+        else:
+            out("  No hay ningún puerto serie conectado.")
+        skip = ", s = saltar" if allow_skip else ""
+        answer = ask(f"{question} Escribe su número, o enchufa su USB ahora y pulsa Enter{skip}: ").strip().lower()
+        if allow_skip and answer == "s":
+            return None
+        if answer.isdigit():
+            n = int(answer)
+            if 1 <= n <= len(free):
+                return free[n - 1].device
+            out(f"  No hay un {n} en la lista.")
+            continue
+        if answer:
+            out("  Escribe un número de la lista, o pulsa Enter después de enchufar el USB.")
+            continue
+        known = {p.device for p in before}
+        waited = 0.0
+        while True:
+            new = [p for p in ports_fn() if p.device not in known]
+            if new or waited >= wait_s:
+                break
+            sleep(0.5)
+            waited += 0.5
+        if len(new) == 1:
+            out(f"  Ha aparecido {describe(new[0])}")
+            return new[0].device
+        if not new:
+            out("  No ha aparecido ningún puerto nuevo. Enchufa el USB y pulsa Enter, o escribe su número.")
+        else:
+            out(f"  Han aparecido {len(new)} puertos a la vez: enchúfalos de uno en uno, o escribe el número.")
 
 
 def main(argv=None) -> int:
