@@ -167,6 +167,33 @@ Pi unido por null-modem al adaptador del PC de VitalRecorder:
 python -m src.bridge.bis_bridge --bis /dev/ttyUSB0 --research /dev/ttyUSB1 --record
 ```
 
+## Simulador de BIS (sin el monitor)
+
+`src/bridge/bis_simulator.py` se comporta como el BIS en binario: calla hasta
+recibir la petición de arranque, contesta cada trama del host con su acuse
+(y escribe en hex lo que envió el host) y emite EEG y valores sintéticos al
+ritmo del monitor: 8 tramas 0x32 y 1 trama 0x34 por segundo, unos 862 B/s.
+
+- EEG1: seno de 10 Hz y 50 µV. EEG2: seno de 2 Hz y 50 µV más 20 Hz de 10 µV.
+- BIS de 30 a 70 y vuelta cada 2 minutos (`--bis N` lo fija), SQI 95, EMG 35,
+  SEF 15, TOTPOW 60. Los primeros 48 bytes de la 0x34 son los de una trama real.
+- `--no-sensor`: como sin sensor (todo `0x8000`). `--started`: emite desde el
+  principio, como un monitor ya arrancado.
+
+Dos adaptadores unidos por un null-modem, en el mismo PC. Primero el cable:
+
+```
+py -m src.utils.serial_loopback COM4 COM5 --baud 57600
+```
+
+Luego el simulador en uno, y en VitalRecorder el BIS en el otro:
+
+```
+py -m src.bridge.bis_simulator COM4
+```
+
+**Bien si** VitalRecorder muestra las dos curvas y el BIS subiendo y bajando.
+
 ## Si el BIS no manda nada
 
 El traductor avisa si en 10 s no llega ni un byte. `check` dice qué pasa:

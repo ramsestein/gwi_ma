@@ -46,6 +46,10 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   every 5 s; `--listen-only` disables it) and acks VitalRecorder's request on
   port 3. `START_REQUEST` in bis_bridge.py is None until the second frame is copied
   from the capture; `--start-request FILE` (a `_H2D.bin`) meanwhile.
+- BIS simulator: `src/bridge/bis_simulator.py` (silent until the start request,
+  acks it and prints it in hex, then synthetic 0x32 8/s + 0x34 1/s; the 0x34
+  header is copied from a real frame). For testing VitalRecorder or the bridge
+  without the monitor, over a null-modem between two adapters.
 - Deployable version for the Pi: github.com/ramsestein/interfaz_bis_medtronic_raspi
   (`git clone`, `./install.sh`, `./puente configurar` assigns each adapter and
   tests its cable, `./puente arrancar`; optional systemd service). Its PC cable
