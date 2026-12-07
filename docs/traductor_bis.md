@@ -1,5 +1,10 @@
 # Traductor BIS (`bis_bridge`)
 
+> La versión para instalar en la Pi está en
+> [interfaz_bis_medtronic_raspi](https://github.com/ramsestein/interfaz_bis_medtronic_raspi):
+> `git clone`, `./install.sh` y `./puente configurar`, que asigna cada adaptador y
+> prueba su cable. Aquí queda el prototipo con el que se probó en Windows.
+
 | Puerto | Hacia | Qué hace |
 | :--- | :--- | :--- |
 | 1 (`--bis`) | El BIS en modo binario | Escucha a 57600 8N1 con DTR y RTS a 0, como VitalRecorder. Si el BIS calla 1 s, le envía la petición de arranque que envía VitalRecorder, y la repite cada 5 s mientras siga callado. Nada más (`--listen-only`: ni eso) |

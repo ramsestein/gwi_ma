@@ -46,6 +46,11 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   every 5 s; `--listen-only` disables it) and acks VitalRecorder's request on
   port 3. `START_REQUEST` in bis_bridge.py is None until the second frame is copied
   from the capture; `--start-request FILE` (a `_H2D.bin`) meanwhile.
+- Deployable version for the Pi: github.com/ramsestein/interfaz_bis_medtronic_raspi
+  (`git clone`, `./install.sh`, `./puente configurar` assigns each adapter and
+  tests its cable, `./puente arrancar`; optional systemd service). Its PC cable
+  test learns the start request from VitalRecorder. Port bridge changes there;
+  this repo keeps the prototype and the protocol work.
 
 Key decisions so far:
 - The Pi is the only host of the BIS. Ports 2 and 3 are served from the Pi's
