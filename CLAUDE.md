@@ -31,6 +31,10 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   `src/protocols/bis_binary.py`; check against `.vital`:
   `src/analysis/vital_correlator.py`; notes in `docs/protocolo_bis_binario.md`.
   The user keeps `.vital` files in `recordings/` (gitignored, on their PC).
+- Cabling: a USB-RS232 adapter plugs straight into the BIS and works (ASCII and
+  binary), so the BIS port is female and sends on pin 2. Masimo's cable plugs
+  into the BIS, so towards Masimo the Pi needs a female-female null-modem, the
+  same as towards the research PC (Pi port 3 to a PC adapter: tested, works).
 - ASCII line ends in CR LF NUL; each ASCII block is the binary block printed
   (`src/protocols/bis_ascii.py` builds it and rebuilds real lines byte for byte).
 - Translator: `src/bridge/bis_bridge.py`. Port 1 listens to the BIS; port 2 sends

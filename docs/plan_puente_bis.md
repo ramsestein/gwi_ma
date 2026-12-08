@@ -67,7 +67,7 @@ Los protocolos no son públicos. Los aprendemos solo con el PC y el BIS:
 | Raspberry Pi 3B, tarjeta SD, fuente oficial | El traductor (ya la tenemos) |
 | 3 adaptadores USB-RS232 para la Pi, mejor con chip FTDI y **aislamiento galvánico** | Puertos 1 (BIS), 2 (Masimo) y 3 (investigación) |
 | 1 adaptador USB-RS232 para el PC de captura | Conectar VitalRecorder al BIS |
-| Cables o adaptadores null-modem y de género DB-9 | Pi ⇄ Masimo y Pi ⇄ PC de investigación. Hay que comprobar con el polímetro si el puerto del BIS es como el de un PC (DTE) y elegir el cable según eso |
+| Cables o adaptadores null-modem y de género DB-9 | Pi ⇄ Masimo y Pi ⇄ PC de investigación. Un adaptador USB-RS232 se enchufa directo al BIS y funciona: su puerto es hembra y transmite por la patilla 2. Así que en los dos hace falta un null-modem hembra-hembra (Pi ⇄ PC probado) |
 | Polímetro | Identificar qué patilla transmite cada equipo |
 | PC con VitalRecorder y captura USB (ver más abajo) | Host de referencia que habla binario con el BIS |
 | BIS VISTA con sensor de prueba o simulador (lo que tenga Electromedicina) | Sesiones de captura en banco |
