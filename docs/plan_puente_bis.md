@@ -47,6 +47,17 @@ Los protocolos no son públicos. Los aprendemos solo con el PC y el BIS:
 - el **binario**, observando a VitalRecorder, que ya sabe hablarlo, y usando sus
   ficheros `.vital` (valores ya decodificados) como referencia.
 
+**Dónde encaja.** El PC de investigación, con VitalRecorder y un hub USB, es el
+que recoge todos los equipos del quirófano. La Pi solo hace falta para el BIS,
+porque Masimo y VitalRecorder leen el monitor con protocolos distintos: es un
+conversor de protocolos entre el BIS y ese PC.
+
+| Equipo | Cómo llega al PC de investigación |
+| :--- | :--- |
+| BIS | A través de la Pi (puerto 3), en binario |
+| Ventilador Dräger | Directo: el Dräger tiene dos salidas serie, y una va al PC con un cable cruzado (null-modem) hasta su adaptador USB |
+| Monitor Philips M700 | Un splitter RS-232 duplica la conexión del monitor con el equipo que ya lo lee. La rama del PC no lleva la patilla de transmisión, así que el PC solo escucha. **Pendiente:** VitalRecorder necesita pedirle los datos al monitor, y por esa rama no puede |
+
 ## Modelo de trabajo
 
 - El código vive en `gwi_ma` y se sube a `main`.

@@ -61,6 +61,12 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   this repo keeps the prototype and the protocol work.
 
 Key decisions so far:
+- The research PC (VitalRecorder, USB hub) is where every OR device is
+  recorded; the Pi is only the BIS protocol converter in front of it. The
+  Dräger ventilator goes straight to the PC through one of its two serial
+  outputs and a null-modem. The Philips monitor reaches the PC through an RS232
+  splitter whose PC branch has no TX (listen only), so VitalRecorder cannot
+  poll it: still open (`docs/plan_puente_bis.md`).
 - The Pi is the only host of the BIS. Ports 2 and 3 are served from the Pi's
   latest data; no request-by-request translation, so Masimo never depends on the
   research PC.
