@@ -42,6 +42,12 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   with one of port 2 (USBPcap .pcapng or serial_tap): line form, period, line
   clock against the PC's, and the handshake lines the adapter saw (serial_tap
   logs CTS/DSR/DCD/RI; usbpcap_conversation reads them from FTDI status bytes).
+  Result: same form (length, ending, fields, header, period). The real BIS
+  drives no handshake line (CTS/DSR/DCD/RI off), while the Pi showed them on
+  through the null-modem, so the Pi repo's port 2 now keeps DTR/RTS off. The
+  ASCII impedance from the Pi is always 0 (binary block +18 is 0) while the real
+  BIS prints 3..8 (ch1) and 3..5 (ch2): impedance is elsewhere in 0x34
+  (unk8/unk10, or the header?). The BIS clock was 10 min ahead of the PC's.
 - Translator: `src/bridge/bis_bridge.py`. Port 1 listens to the BIS; port 2 sends
   one ASCII line every 5 s from the latest 0x34 values (none while the BIS is
   silent); port 3 forwards checksum-valid frames to VitalRecorder. Ports 2/3 run
