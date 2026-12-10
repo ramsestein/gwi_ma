@@ -90,6 +90,12 @@ en vez de cada 5. Los campos se identifican comparando con el `.vital`.
 | 24-27 | u16 entre 58 y 1324, y u16 1 o 2 | Impedancia de un electrodo y su estado |
 | 28-31 | u16 entre 423 y 1338, y u16 1 o 2 | Impedancia de otro electrodo y su estado |
 | 32-47 | `02 03 03 00 03 00 00 00`, `ff` × 8, fijos | Estado |
+
+Los bytes 24-31 cambian de una trama a otra (en una captura de 55 tramas, 33
+cabeceras distintas). Con el sensor puesto valieron 338 y 360, con estado 1. Si
+la unidad es 10 Ω, son 3,4 y 3,6 kΩ, dentro de lo que imprime la línea ASCII en
+el campo de impedancia (3 a 8 en el canal 1, 3 a 5 en el canal 2). Por
+confirmar grabando ASCII y binario uno detrás de otro, sin tocar el sensor.
 | 48-71 | bloque 1: canal 1 | Ver la tabla de abajo |
 | 72-95 | bloque 2: canal 2 | Solo el SQI trae dato; el resto, `0x8000` |
 | 96-119 | bloque 3: combinado | Lo que muestra la pantalla |
