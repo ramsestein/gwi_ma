@@ -181,6 +181,32 @@ cabecera. Después lista todas las diferencias de forma, que es lo que puede
 hacer que Masimo acepte una y no la otra, y aparte los valores. Si Masimo envía
 algo, la Pi lo dice en su estado: `puerto 2 (Masimo): llegan bytes`.
 
+### Comparar el binario del BIS con el puerto 3 de la Pi
+
+Igual, con Wireshark (USBPcap) y VitalRecorder abriendo el puerto del PC en
+binario, un par de minutos cada una:
+
+1. **El BIS real en binario**, enchufado directo al adaptador del PC. Mejor
+   empezando con el BIS callado (recién encendido, o tras cambiar el modo de la
+   salida serie y volver a binario): así VitalRecorder envía la petición de
+   arranque y queda en la captura entera, con sus dos tramas.
+2. **El puerto 3 de la Pi**, a través del null-modem al mismo adaptador.
+
+```
+py -m src.protocols.bis_binary_compare dumps\bis_binario.pcapng dumps\pi_puerto3.pcapng
+```
+
+Para cada una dice qué tramas llegan (tipo, tamaño, ritmo, números de secuencia,
+saltos, checksum), los bytes fuera de tramas, cómo de regular llega el EEG, qué
+envió VitalRecorder (la petición de arranque en hex) y cuánto tardó el acuse,
+cuánto pasó entre abrir el puerto y la primera trama, la cabecera de los valores
+y las líneas de control (con un adaptador FTDI). La Pi reenvía las tramas del BIS
+tal cual, así que el contenido solo cambia porque las capturas son de momentos
+distintos; las diferencias que lista son las que puede causar la Pi: tramas que
+faltan o sobran, ritmos, saltos de secuencia, checksums, EEG a golpes, peticiones
+sin acuse y líneas de control. También acepta el `_frames.csv` de `--record` o
+un `.bin`, sin la parte de VitalRecorder.
+
 ## En la Pi
 
 Lo mismo, con los nombres de puerto de la Pi. Por ejemplo, con el puerto 3 de la

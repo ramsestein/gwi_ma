@@ -48,6 +48,11 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   ASCII impedance from the Pi is always 0 (binary block +18 is 0) while the real
   BIS prints 3..8 (ch1) and 3..5 (ch2): impedance is elsewhere in 0x34
   (unk8/unk10, or the header?). The BIS clock was 10 min ahead of the PC's.
+- `src/protocols/bis_binary_compare.py` does the same for the binary: real BIS
+  vs Pi port 3, both captured with USBPcap while VitalRecorder has the port.
+  It lists what the Pi can change (frame kinds, sizes, rates, seq gaps,
+  checksums, extra bytes, EEG bursts, unacked requests, handshake lines) and
+  prints VitalRecorder's start request in hex. Not run on real captures yet.
 - Translator: `src/bridge/bis_bridge.py`. Port 1 listens to the BIS; port 2 sends
   one ASCII line every 5 s from the latest 0x34 values (none while the BIS is
   silent); port 3 forwards checksum-valid frames to VitalRecorder. Ports 2/3 run

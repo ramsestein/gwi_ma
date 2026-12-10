@@ -67,7 +67,7 @@ class Capture:
 
 # ---------------------------------------------------------------- loading
 
-def _settings_text(d: dict) -> str:
+def settings_text(d: dict) -> str:
     parts = [str(d[k]) for k in ("baudrate", "format") if d.get(k) is not None]
     parts += [f"{k.upper()}={d[k]}" for k in ("dtr", "rts") if d.get(k) is not None]
     return " ".join(parts)
@@ -95,7 +95,7 @@ def _load_pcap(path: str, raw: bytes) -> Capture:
             stream += m.data
     modem = conv.summary.get("modem_lines") or {}
     return Capture(path, bytes(stream), times, datetime.datetime.fromtimestamp(t0),
-                   _settings_text(conv.summary.get("line_settings") or {}),
+                   settings_text(conv.summary.get("line_settings") or {}),
                    {k: set(v) for k, v in modem.items()}, "bytes de estado del FTDI" if modem else "")
 
 
@@ -121,10 +121,10 @@ def _load_csv(path: str) -> Capture:
             cap.start = _naive_local(summary["start_time"])
             port = next((p for p in summary.get("ports", []) if p.get("name") == name), None)
             if port:
-                cap.settings = _settings_text(port)
+                cap.settings = settings_text(port)
         elif summary.get("t0") is not None:                  # usbpcap_conversation
             cap.start = datetime.datetime.fromtimestamp(summary["t0"])
-            cap.settings = _settings_text(summary.get("line_settings") or {})
+            cap.settings = settings_text(summary.get("line_settings") or {})
             if summary.get("modem_lines"):
                 cap.lines_seen = {k: set(v) for k, v in summary["modem_lines"].items()}
                 cap.lines_source = "bytes de estado del FTDI"
