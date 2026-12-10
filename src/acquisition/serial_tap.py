@@ -21,6 +21,10 @@ Outputs, for a given prefix:
 
 With --echo, text messages are printed whole, line by line, and binary ones as hex.
 
+The handshake lines each port sees (CTS, DSR, DCD, RI) are logged as EVENT rows,
+"lines NAME: CTS=1 DSR=1 DCD=0 RI=0", when the capture starts and whenever they
+change (not on drivers that cannot tell, such as pseudo-terminals).
+
 While it runs, type a note and press Enter to mark an event (e.g. "sensor off"),
 press Enter on an empty line to see the counters, and Ctrl+C to stop.
 
@@ -47,6 +51,17 @@ import serial
 PARITIES = {"N": serial.PARITY_NONE, "E": serial.PARITY_EVEN, "O": serial.PARITY_ODD,
             "M": serial.PARITY_MARK, "S": serial.PARITY_SPACE}
 STOPBITS = {"1": serial.STOPBITS_ONE, "1.5": serial.STOPBITS_ONE_POINT_FIVE, "2": serial.STOPBITS_TWO}
+MODEM_LINES = (("CTS", "cts"), ("DSR", "dsr"), ("DCD", "cd"), ("RI", "ri"))
+LINES_POLL_S = 0.2
+
+
+def modem_lines(port) -> Optional[str]:
+    """The handshake lines the port sees now, e.g. "CTS=1 DSR=1 DCD=0 RI=0";
+    None if the driver cannot tell."""
+    try:
+        return " ".join(f"{name}={int(bool(getattr(port, attr)))}" for name, attr in MODEM_LINES)
+    except Exception:
+        return None
 
 
 @dataclass
@@ -162,6 +177,9 @@ class SerialCapture:
             t = threading.Thread(target=self._reader, args=(spec.name, self.ports[i], other), daemon=True)
             t.start()
             self._threads.append(t)
+        watcher = threading.Thread(target=self._watch_lines, daemon=True)
+        watcher.start()
+        self._threads.append(watcher)
         self._writer_thread = threading.Thread(target=self._writer, daemon=True)
         self._writer_thread.start()
 
@@ -229,6 +247,20 @@ class SerialCapture:
                     self.forward_errors += 1
             self._queue.put(("data", ts, name, data))
 
+    def _watch_lines(self) -> None:
+        last: Dict[str, Optional[str]] = {}
+        while True:
+            for spec, port in zip(self.specs, self.ports):
+                if spec.name in last and last[spec.name] is None:
+                    continue                       # this driver cannot tell
+                state = modem_lines(port)
+                if spec.name not in last or state != last[spec.name]:
+                    last[spec.name] = state
+                    if state is not None:
+                        self._queue.put(("lines", self.clock(), "EVENT", f"lines {spec.name}: {state}"))
+            if self._stop.wait(LINES_POLL_S):
+                return
+
     def _writer(self) -> None:
         pending = None  # [name, t_first, t_last, bytearray]
 
@@ -252,9 +284,10 @@ class SerialCapture:
             if kind == "end":
                 flush()
                 break
-            if kind == "event":
+            if kind in ("event", "lines"):
                 flush()
-                self.events += 1
+                if kind == "event":
+                    self.events += 1
                 self._write_row(ts, "EVENT", b"", payload)
                 self._csv_file.flush()
                 continue

@@ -30,6 +30,9 @@ Notes:
     timing is only accurate to a few milliseconds.
   - FTDI adapters prefix every IN packet with 2 status bytes. They are removed
     automatically when the adapter is detected (by VID 0x0403 or by pattern).
+    Their first byte carries the handshake lines the adapter sees (CTS, DSR, RI,
+    DCD): the states seen are reported as modem_lines. Other adapters do not
+    send them with the data.
 """
 import argparse
 import csv
@@ -388,6 +391,21 @@ def looks_like_ftdi(chunks: List[Chunk]) -> bool:
     return status_like >= 0.95 * len(ins) and status_only >= 0.2 * len(ins)
 
 
+MODEM_BITS = (("CTS", 0x10), ("DSR", 0x20), ("DCD", 0x80), ("RI", 0x40))   # FTDI status byte 0
+
+
+def ftdi_modem_lines(chunks: List[Chunk], packet_size: int) -> Dict[str, List[int]]:
+    """The states (0, 1 or both) of each handshake line in the FTDI status bytes."""
+    seen: Dict[str, set] = {name: set() for name, _ in MODEM_BITS}
+    for c in chunks:
+        if c.direction != "D2H":
+            continue
+        for i in range(0, len(c.data), packet_size):
+            for name, bit in MODEM_BITS:
+                seen[name].add(1 if c.data[i] & bit else 0)
+    return {name: sorted(states) for name, states in seen.items() if states}
+
+
 def strip_ftdi_status(chunks: List[Chunk], packet_size: int) -> List[Chunk]:
     out = []
     for c in chunks:
@@ -492,6 +510,7 @@ def extract_conversation(raw: bytes, device: Optional[str] = None, ftdi: str = "
     else:
         is_ftdi = looks_like_ftdi(chunks)
         reason = "status-byte pattern" if is_ftdi else "no FTDI pattern"
+    modem = ftdi_modem_lines(chunks, ftdi_packet) if is_ftdi else {}
     if is_ftdi:
         chunks = strip_ftdi_status(chunks, ftdi_packet)
 
@@ -526,6 +545,7 @@ def extract_conversation(raw: bytes, device: Optional[str] = None, ftdi: str = "
         ],
         "selected_device": {"iface": selected[0], "bus": selected[1], "address": selected[2]},
         "ftdi": {"detected": is_ftdi, "reason": reason, "packet_size": ftdi_packet},
+        "modem_lines": modem,
         "line_settings": settings,
         "line_events": [{"t_rel_s": round(e["ts"] - t0, 6), "event": e["event"]} for e in line_events],
         "h2d_bytes": len(h2d),
@@ -574,6 +594,9 @@ def print_report(conv: Conversation, show: int) -> None:
     print(f"Selected: iface {sel['iface']} bus {sel['bus']} addr {sel['address']}")
     print(f"FTDI status bytes stripped: {s['ftdi']['detected']} ({s['ftdi']['reason']})")
     print(f"Line settings: {s['line_settings'] or 'not seen (port opened before capture started?)'}")
+    if s.get("modem_lines"):
+        print("Handshake lines the adapter saw: "
+              + " ".join(f"{k}={'/'.join(map(str, v))}" for k, v in s["modem_lines"].items()))
     print(f"Totals: H2D {s['h2d_bytes']} B, D2H {s['d2h_bytes']} B, "
           f"{s['messages']} messages over {s['duration_s']:.1f} s")
 

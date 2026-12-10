@@ -254,16 +254,23 @@ class TestStart(unittest.TestCase):
         cli.save_config(self.config, roles)
         ports = [adapter(self.ptys["bis"].path, **FTDI_A), adapter(self.ptys["masimo"].path, **PL_1)]
 
+        done = threading.Event()
+
         def feed():
-            time.sleep(0.5)
+            if done.wait(0.5):
+                return
             for _ in range(8):
                 for raw in stream(1):
                     self.ptys["bis"].write(raw)
-                time.sleep(0.8)
-        threading.Thread(target=feed, daemon=True).start()
+                if done.wait(0.8):
+                    return
+        feeder = threading.Thread(target=feed, daemon=True)
+        feeder.start()
         with redirect_stdout(io.StringIO()) as out:
             rc = cli.main(["start", "--config", self.config, "--seconds", "5.6", "--status", "0"],
                           ports_fn=lambda: ports)
+        done.set()
+        feeder.join()                     # before tearDown closes the ptys it writes to
         self.assertEqual(rc, 0, out.getvalue())
         line = self.ptys["masimo"].read_until(329)
         self.assertEqual(len(line), 329, out.getvalue())

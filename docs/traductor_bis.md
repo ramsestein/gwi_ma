@@ -158,6 +158,29 @@ py -m src.protocols.bis_ascii dumps\ascii2_timeline.csv
 misma cabecera y valores parecidos. La fecha es la del PC o la Pi, no la del
 monitor.
 
+### Si Masimo lee el BIS real pero no la Pi
+
+Graba las dos salidas de la misma manera, con el mismo adaptador del PC:
+
+1. **El BIS real en ASCII**, enchufado directo al adaptador del PC.
+2. **El puerto 2 de la Pi**, con el puente en marcha y recibiendo el BIS en
+   binario, a través del mismo null-modem que va a Masimo.
+
+Con Wireshark (USBPcap; algún programa tiene que tener abierto el puerto a
+9600) o con `serial_tap`, un par de minutos cada una. `serial_tap` apunta además
+las líneas de control que ve el adaptador (CTS, DSR, DCD, RI); en Wireshark solo
+se ven con un adaptador FTDI. Después:
+
+```
+py -m src.protocols.bis_ascii_compare dumps\bis_real.pcapng dumps\pi_puerto2.pcapng
+```
+
+Para cada una dice la longitud y el final de las líneas, los bytes de más, cada
+cuánto llegan, el reloj de la línea frente al del PC, las líneas de control y la
+cabecera. Después lista todas las diferencias de forma, que es lo que puede
+hacer que Masimo acepte una y no la otra, y aparte los valores. Si Masimo envía
+algo, la Pi lo dice en su estado: `puerto 2 (Masimo): llegan bytes`.
+
 ## En la Pi
 
 Lo mismo, con los nombres de puerto de la Pi. Por ejemplo, con el puerto 3 de la
