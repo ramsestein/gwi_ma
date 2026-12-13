@@ -170,7 +170,7 @@ def check_bis(device: str, opener: Callable = open_port, listen_s: float = 3.0,
                     "to binary and the cable in?")
         return ("nothing heard at 57600 or 9600. After power-on or a change of mode the BIS stays silent "
                 "until a host sends the start request: run check with --start-request FILE "
-                "(see docs/desarrollo/prototipo_traductor.md)")
+                "(see docs/development/bridge_prototype.md)")
     except (serial.SerialException, OSError, ValueError) as e:
         return f"cannot open {device}: {e}"
 

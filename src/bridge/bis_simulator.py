@@ -2,7 +2,7 @@
 BIS simulator: talks like the BIS in binary mode, with synthetic EEG and
 values, so VitalRecorder (or the bridge) can be tested without the monitor.
 
-As the monitor does (docs/protocolos/bis_binario.md):
+As the monitor does (docs/protocols/bis_binary.md):
   - 57600 8N1;
   - silent until a host sends the start request (VitalRecorder sends it 1 s
     after connecting, if nothing arrives);
@@ -154,8 +154,8 @@ class BisSimulator:
                 continue
             if f.msg_type in (TYPE_EEG, TYPE_PROCESSED):
                 if not self.echoed:
-                    self.report("vuelven nuestras propias tramas: el puerto está en lazo (¿patillas 2 y 3 "
-                                "unidas?), no conectado a VitalRecorder")
+                    self.report("our own frames are coming back: the port is looped back (pins 2 and 3 "
+                                "joined?), not connected to VitalRecorder")
                 self.echoed += 1
                 continue
             replies += ack_frame(f.seq)
@@ -164,11 +164,11 @@ class BisSimulator:
         if replies:
             if not self.streaming:
                 self.start(now, FIRST_DATA_S)
-            self.report(f"petición de VitalRecorder contestada ({replies.count(SYNC)} tramas). Lo recibido "
+            self.report(f"VitalRecorder's request answered ({replies.count(SYNC)} frames). Received "
                         f"({len(self.request)} bytes): {self.request.hex(' ')}")
         if self.reader.skipped and not self._junk_reported:
             self._junk_reported = True
-            self.report(f"llegan bytes que no son tramas del BIS: {data[:16].hex(' ')}")
+            self.report(f"bytes that are not BIS frames are arriving: {data[:16].hex(' ')}")
         return replies
 
     def tick(self, now: float) -> bytes:
@@ -199,11 +199,11 @@ class BisSimulator:
     def status_line(self) -> str:
         clock = datetime.datetime.now().strftime("%H:%M:%S")
         if self.streaming:
-            shown = "sin sensor" if self.no_sensor else (f"BIS {self.bis:.1f}" if self.bis is not None else "")
-            head = f"emitiendo: {self.eeg_sent} tramas de EEG, {self.values_sent} de valores, {shown}"
+            shown = "no sensor" if self.no_sensor else (f"BIS {self.bis:.1f}" if self.bis is not None else "")
+            head = f"streaming: {self.eeg_sent} EEG frames, {self.values_sent} values frames, {shown}"
         else:
-            head = "callado, esperando la petición de arranque"
-        return f"{clock}  {head} | de VitalRecorder: {self.bytes_in} bytes, {self.acks} tramas contestadas"
+            head = "silent, waiting for the start request"
+        return f"{clock}  {head} | from VitalRecorder: {self.bytes_in} bytes, {self.acks} frames answered"
 
 
 def run(device: str, started: bool = False, bis: Optional[float] = None, no_sensor: bool = False,
@@ -216,10 +216,10 @@ def run(device: str, started: bool = False, bis: Optional[float] = None, no_sens
     stop = stop or threading.Event()
     sim = BisSimulator(started, bis, no_sensor, report)
     ser = opener(PortSpec("BIS", device, baud), timeout=0.01)
-    report(f"BIS simulado en {device} a {baud} 8N1. "
-           + ("Emite ya, como un monitor ya arrancado." if started else
-              "Callado hasta la petición de arranque: conecta el BIS en VitalRecorder en el otro puerto.")
-           + " Ctrl+C para parar.")
+    report(f"Simulated BIS on {device} at {baud} 8N1. "
+           + ("Streaming now, like a monitor already started." if started else
+              "Silent until the start request: connect the BIS in VitalRecorder on the other port.")
+           + " Ctrl+C to stop.")
     begin = time.monotonic()
     next_status = begin + status if status else None
     hinted = False
@@ -233,9 +233,9 @@ def run(device: str, started: bool = False, bis: Optional[float] = None, no_sens
                 ser.write(out)
             if not hinted and not sim.streaming and sim.bytes_in == 0 and now - begin >= WAIT_HINT_S:
                 hinted = True
-                report(f"Nada de VitalRecorder en {WAIT_HINT_S:.0f} s. ¿Tiene el BIS en el otro puerto? (si ya lo "
-                       f"tenía, quítalo y vuelve a añadirlo, para que envíe la petición). ¿El cable es "
-                       f"null-modem? Con --started emite sin esperar la petición.")
+                report(f"Nothing from VitalRecorder in {WAIT_HINT_S:.0f} s. Does it have the BIS on the other port? "
+                       f"(if it already had it, remove it and add it again, so that it sends the request). Is the "
+                       f"cable a null-modem? With --started it streams without waiting for the request.")
             if next_status is not None and now >= next_status:
                 report(sim.status_line())
                 next_status = now + status
@@ -244,13 +244,13 @@ def run(device: str, started: bool = False, bis: Optional[float] = None, no_sens
     except KeyboardInterrupt:
         pass
     except (serial.SerialException, OSError) as e:
-        report(f"Error en el puerto: {e}")
+        report(f"Port error: {e}")
     finally:
         ser.close()
-    report(f"\nParado: {sim.eeg_sent} tramas de EEG y {sim.values_sent} de valores enviadas; "
-           f"{sim.bytes_in} bytes de VitalRecorder, {sim.acks} tramas contestadas.")
+    report(f"\nStopped: {sim.eeg_sent} EEG frames and {sim.values_sent} values frames sent; "
+           f"{sim.bytes_in} bytes from VitalRecorder, {sim.acks} frames answered.")
     if sim.request:
-        report(f"Petición de arranque de VitalRecorder: {sim.request.hex(' ')}")
+        report(f"VitalRecorder's start request: {sim.request.hex(' ')}")
     return sim
 
 
@@ -276,47 +276,47 @@ def check_cable(a: str, b: str, opener: Callable = open_port, baud: int = BIS_BA
             while len(got) < len(CABLE_PATTERN) and time.monotonic() < end:
                 got += dst.read(len(CABLE_PATTERN) - len(got))
             if got == CABLE_PATTERN:
-                lines.append(f"  {name}: bien")
+                lines.append(f"  {name}: OK")
                 ok.append(True)
             elif got:
-                lines.append(f"  {name}: llegan {len(got)} bytes, pero no los enviados: ¿la misma velocidad?")
+                lines.append(f"  {name}: {len(got)} bytes arrive, but not the ones sent: same speed?")
                 ok.append(False)
             else:
-                lines.append(f"  {name}: no llega nada")
+                lines.append(f"  {name}: nothing arrives")
                 ok.append(False)
     finally:
         sa.close()
         sb.close()
     if not any(ok):
-        lines.append("  El cable no lleva datos entre los dos puertos: si es un cable directo, hace falta un "
-                     "null-modem (cruza las patillas 2 y 3).")
+        lines.append("  The cable carries no data between the two ports: if it is a straight cable, a "
+                     "null-modem is needed (it crosses pins 2 and 3).")
     elif not ok[1]:
-        lines.append("  Solo llega hacia VitalRecorder: no le llegará su petición de arranque al simulador; "
-                     "usa --started.")
+        lines.append("  Data only reaches VitalRecorder: its start request will not reach the simulator; "
+                     "use --started.")
     return ok[0], ok[1], lines
 
 
 def yes(answer: str) -> bool:
-    return answer.strip().lower() in ("s", "si", "sí", "y", "yes")
+    return answer.strip().lower() in ("y", "yes", "s", "si", "sí")       # s/si/sí: Spanish, for earlier users
 
 
 def main(argv=None, opener: Callable = open_port, stop: Optional[threading.Event] = None,
          ask: Callable[[str], str] = input, ports_fn: Callable = all_ports,
          sleep: Callable[[float], None] = time.sleep) -> int:
-    parser = argparse.ArgumentParser(description="BIS simulado en binario, con EEG y valores sintéticos.")
+    parser = argparse.ArgumentParser(description="Simulated BIS in binary mode, with synthetic EEG and values.")
     parser.add_argument("port", nargs="?",
-                        help="puerto que emite, el del simulador (COM4); sin él, pregunta cuál es")
-    parser.add_argument("--vr", metavar="PUERTO", help="puerto que recibe, el de VitalRecorder: prueba antes el cable")
+                        help="port that sends, the simulator's (COM4); without it, asks which one")
+    parser.add_argument("--vr", metavar="PORT", help="port that receives, VitalRecorder's: tests the cable first")
     parser.add_argument("--started", action="store_true",
-                        help="emitir desde el principio, sin esperar la petición de arranque")
-    parser.add_argument("--bis", type=float, help="BIS fijo (por defecto, de 30 a 70 y vuelta cada 2 minutos)")
-    parser.add_argument("--no-sensor", action="store_true", help="valores como sin sensor (todo 0x8000)")
-    parser.add_argument("--seconds", type=float, help="parar tras estos segundos (por defecto, hasta Ctrl+C)")
-    parser.add_argument("--status", type=float, default=5.0, help="segundos entre líneas de estado (0: ninguna)")
-    parser.add_argument("--baud", type=int, default=BIS_BAUD, help=f"velocidad (por defecto {BIS_BAUD})")
+                        help="stream from the beginning, without waiting for the start request")
+    parser.add_argument("--bis", type=float, help="fixed BIS (default: 30 to 70 and back every 2 minutes)")
+    parser.add_argument("--no-sensor", action="store_true", help="values as without a sensor (all 0x8000)")
+    parser.add_argument("--seconds", type=float, help="stop after this many seconds (default: until Ctrl+C)")
+    parser.add_argument("--status", type=float, default=5.0, help="seconds between status lines (0: none)")
+    parser.add_argument("--baud", type=int, default=BIS_BAUD, help=f"speed (default {BIS_BAUD})")
     args = parser.parse_args(argv)
     if args.bis is not None and not 0 <= args.bis <= 100:
-        print("--bis va de 0 a 100.")
+        print("--bis goes from 0 to 100.")
         return 2
 
     def out(line: str) -> None:
@@ -325,40 +325,40 @@ def main(argv=None, opener: Callable = open_port, stop: Optional[threading.Event
     port, vr = args.port, args.vr
     try:
         if port is None:
-            out("Puerto que EMITE (el del simulador, como si fuera el BIS):")
-            port = choose_port("¿Cuál es?", ask, out, ports_fn, sleep)
-            out(f"  Emite: {port}\n")
-            out("Puerto que RECIBE (el que abrirá VitalRecorder):")
-            vr = choose_port("¿Cuál es?", ask, out, ports_fn, sleep, exclude=(port,), allow_skip=True)
-            out(f"  Recibe: {vr}\n" if vr else "  Sin probar el cable.\n")
+            out("Port that SENDS (the simulator's, as if it were the BIS):")
+            port = choose_port("Which one is it?", ask, out, ports_fn, sleep)
+            out(f"  Sends: {port}\n")
+            out("Port that RECEIVES (the one VitalRecorder will open):")
+            vr = choose_port("Which one is it?", ask, out, ports_fn, sleep, exclude=(port,), allow_skip=True)
+            out(f"  Receives: {vr}\n" if vr else "  Cable not tested.\n")
     except (KeyboardInterrupt, EOFError):
-        out("\nCancelado.")
+        out("\nCancelled.")
         return 1
     if vr:
         if vr == port:
-            out("El puerto que emite y el que recibe tienen que ser distintos.")
+            out("The port that sends and the one that receives must be different.")
             return 2
-        out(f"Pruebo el cable entre {port} y {vr}...")
+        out(f"Testing the cable between {port} and {vr}...")
         try:
             to_vr, from_vr, lines = check_cable(port, vr, opener, args.baud)
         except (serial.SerialException, OSError, ValueError) as e:
-            out(f"  No puedo abrir los puertos: {e}")
-            out("  (si VitalRecorder ya tiene abierto el suyo, ciérralo en VitalRecorder durante la prueba)")
+            out(f"  Cannot open the ports: {e}")
+            out("  (if VitalRecorder already has its port open, close it in VitalRecorder during the test)")
             return 1
         for line in lines:
             out(line)
         if not to_vr:
             try:
-                if not yes(ask("¿Arrancar el simulador igualmente? [s/N] ")):
+                if not yes(ask("Start the simulator anyway? [y/N] ")):
                     return 1
             except (KeyboardInterrupt, EOFError):
                 return 1
-        out(f"\nEn VitalRecorder, pon el BIS en {vr} (si ya estaba, quítalo y vuelve a añadirlo).\n")
+        out(f"\nIn VitalRecorder, set the BIS on {vr} (if it was already there, remove it and add it again).\n")
     try:
         run(port, args.started, args.bis, args.no_sensor, args.seconds, args.status, args.baud,
             opener=opener, stop=stop)
     except (serial.SerialException, OSError, ValueError) as e:
-        out(f"No puedo abrir {port}: {e}")
+        out(f"Cannot open {port}: {e}")
         return 1
     return 0
 

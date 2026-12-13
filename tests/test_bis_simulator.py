@@ -84,7 +84,7 @@ class TestSimulator(unittest.TestCase):
         s = sim.BisSimulator(started=True, report=lines.append)
         out = s.tick(0.0) + s.tick(1.0)
         self.assertEqual(s.feed(out, 1.0), b"")
-        self.assertIn("en lazo", lines[0])
+        self.assertIn("looped back", lines[0])
 
     def test_no_burst_after_a_stuck_port(self):
         s = sim.BisSimulator(started=True, report=lambda l: None)
@@ -115,7 +115,7 @@ class TestOnPorts(unittest.TestCase):
         self.assertEqual([is_ack(f) for f in frames[:2]], [True, True])
         data = [f for f in frames if not is_ack(f)]
         self.assertGreaterEqual(len(data), 9)
-        self.assertIn("Petición de arranque de VitalRecorder: " + START_REQUEST.hex(" "), out.getvalue())
+        self.assertIn("VitalRecorder's start request: " + START_REQUEST.hex(" "), out.getvalue())
 
     def test_the_bridge_check_wakes_the_simulator(self):
         cable = NullModem()
@@ -141,7 +141,7 @@ class TestOnPorts(unittest.TestCase):
         finally:
             plug.close()
         self.assertEqual(s.acks, 0)
-        self.assertTrue(any("en lazo" in l for l in lines))
+        self.assertTrue(any("looped back" in l for l in lines))
 
 
 def port(device, vid=0x0403, pid=0x6001, serial_number=None, location="1-2"):
@@ -179,7 +179,7 @@ class TestChoosePorts(unittest.TestCase):
 
         def ask(prompt):
             answer = answers.pop(0) if answers else ""
-            if not answers and len(connected) == 1 and "s = saltar" in prompt:
+            if not answers and len(connected) == 1 and "s = skip" in prompt:
                 connected.append(port(cable.b.path, location="1-3"))     # plugs the other USB in, then Enter
             return answer
 
@@ -195,34 +195,42 @@ class TestChoosePorts(unittest.TestCase):
             cable.close()
         text = out.getvalue()
         self.assertEqual(rc, 0, text)
-        self.assertIn(f"Emite: {cable.a.path}", text)
-        self.assertIn(f"Ha aparecido {cable.b.path}", text)
-        self.assertIn(f"Recibe: {cable.b.path}", text)
-        self.assertIn(f"{cable.a.path} -> {cable.b.path}: bien", text)
-        self.assertIn(f"En VitalRecorder, pon el BIS en {cable.b.path}", text)
+        self.assertIn(f"Sends: {cable.a.path}", text)
+        self.assertIn(f"New port: {cable.b.path}", text)
+        self.assertIn(f"Receives: {cable.b.path}", text)
+        self.assertIn(f"{cable.a.path} -> {cable.b.path}: OK", text)
+        self.assertIn(f"In VitalRecorder, set the BIS on {cable.b.path}", text)
 
     def test_choose_port_messages(self):
         from src.utils.serial_ports import choose_port
         answers = ["7", "x", "", "2"]
         lines = []
-        got = choose_port("¿Cuál?", ask=lambda p: answers.pop(0), out=lines.append,
+        got = choose_port("Which one?", ask=lambda p: answers.pop(0), out=lines.append,
                           ports_fn=lambda: [port("COM3"), port("COM4")], sleep=lambda s: None)
         self.assertEqual(got, "COM4")
         text = "\n".join(lines)
-        self.assertIn("No hay un 7 en la lista", text)
-        self.assertIn("No ha aparecido ningún puerto nuevo", text)
+        self.assertIn("There is no 7 in the list", text)
+        self.assertIn("No new port appeared", text)
         self.assertIn("1. COM3", text)
 
     def test_cable_without_data_asks_before_starting(self):
         a, b = PtyPort(), PtyPort()
+        prompts = []
         try:
             with redirect_stdout(io.StringIO()) as out:
-                rc = sim.main([a.path, "--vr", b.path], ask=lambda p: "n")
+                rc = sim.main([a.path, "--vr", b.path], ask=lambda p: prompts.append(p) or "n")
         finally:
             a.close()
             b.close()
         self.assertEqual(rc, 1)
-        self.assertIn("no llega nada", out.getvalue())
+        self.assertIn("nothing arrives", out.getvalue())
+        self.assertIn("[y/N]", prompts[0])
+
+    def test_yes_answers(self):
+        for answer in ("y", "Yes", " s ", "si", "sí"):
+            self.assertTrue(sim.yes(answer), answer)
+        for answer in ("", "n", "no"):
+            self.assertFalse(sim.yes(answer), answer)
 
 
 if __name__ == "__main__":

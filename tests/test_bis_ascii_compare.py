@@ -89,13 +89,13 @@ def run(*paths):
 class TestShapes(unittest.TestCase):
 
     def test_cell_shape(self):
-        self.assertEqual(cmp.cell_shape("fecha", "12/10/2026 10:00:00"), "MM/DD/AAAA hh:mm:ss")
-        self.assertEqual(cmp.cell_shape("comb.bis", "    45.2"), "8 caracteres, a la derecha, número con 1 decimal(es)")
-        self.assertEqual(cmp.cell_shape("filters", "On      "), "8 caracteres, a la izquierda, texto")
-        self.assertEqual(cmp.cell_shape("comb.imped", "      12"), "8 caracteres, a la derecha, entero")
+        self.assertEqual(cmp.cell_shape("time", "12/10/2026 10:00:00"), "MM/DD/YYYY hh:mm:ss")
+        self.assertEqual(cmp.cell_shape("comb.bis", "    45.2"), "8 characters, right-aligned, number with 1 decimal(s)")
+        self.assertEqual(cmp.cell_shape("filters", "On      "), "8 characters, left-aligned, text")
+        self.assertEqual(cmp.cell_shape("comb.imped", "      12"), "8 characters, right-aligned, integer")
         # a hex field made only of digits is still hex, so 00000000 and 000000a0 have the same shape
         self.assertEqual(cmp.cell_shape("comb.artf", "00000000"), cmp.cell_shape("comb.artf", "000000a0"))
-        self.assertIn("mayúsculas", cmp.cell_shape("comb.bisbit", "    00A1"))
+        self.assertIn("upper case", cmp.cell_shape("comb.bisbit", "    00A1"))
 
 
 class TestCompare(unittest.TestCase):
@@ -111,8 +111,8 @@ class TestCompare(unittest.TestCase):
         ours = self.files.binary("pi.bin", b"".join(lines(6)))
         rc, text = run(real, ours)
         self.assertEqual(rc, 0, text)
-        self.assertIn("Misma forma", text)
-        self.assertIn("Sin comparar: cada cuánto llegan las líneas", text)
+        self.assertIn("Same form", text)
+        self.assertIn("Not compared: how often the lines come", text)
         self.assertIn("comb: sr 0 | 0, sef 21.4..21.7 | 21.4..21.7", text)
 
     def test_differences_in_form_clock_and_handshake_lines(self):
@@ -121,56 +121,56 @@ class TestCompare(unittest.TestCase):
                               "CTS=1 DSR=0 DCD=0 RI=0")
         rc, text = run(real, ours)
         self.assertEqual(rc, 0, text)
-        self.assertIn("longitud de las líneas: BIS 329 · Pi 328", text)
-        self.assertIn("final de línea: BIS 0d 0a 00 · Pi 0d 0a", text)
-        self.assertIn("campo pic: BIS 8 caracteres, a la derecha, entero · Pi 8 caracteres, a la izquierda, entero",
+        self.assertIn("line length: BIS 329 · Pi 328", text)
+        self.assertIn("line ending: BIS 0d 0a 00 · Pi 0d 0a", text)
+        self.assertIn("field pic: BIS 8 characters, right-aligned, integer · Pi 8 characters, left-aligned, integer",
                       text)
-        self.assertIn("cabecera dsc: BIS 10 · Pi 11", text)
-        self.assertIn("reloj de la línea frente al del PC: BIS +0.0 s · Pi -3600 s", text)
-        self.assertIn("línea de control DSR: BIS 1 · Pi 0", text)
-        self.assertIn("línea de control DCD: BIS 1 · Pi 0", text)
-        self.assertNotIn("línea de control CTS", text)
-        self.assertNotIn("una línea cada:", text)                     # both every 5 s
-        self.assertNotIn("Sin comparar", text)
-        self.assertIn("el PC abrió el puerto a 9600 8N1", text)
-        self.assertIn("líneas de control que ve el adaptador: CTS=1 DSR=1 DCD=1 RI=0  (de serial_tap)", text)
+        self.assertIn("header dsc: BIS 10 · Pi 11", text)
+        self.assertIn("line clock against the PC's: BIS +0.0 s · Pi -3600 s", text)
+        self.assertIn("handshake line DSR: BIS 1 · Pi 0", text)
+        self.assertIn("handshake line DCD: BIS 1 · Pi 0", text)
+        self.assertNotIn("handshake line CTS", text)
+        self.assertNotIn("one line every:", text)                     # both every 5 s
+        self.assertNotIn("Not compared", text)
+        self.assertIn("the PC opened the port at 9600 8N1", text)
+        self.assertIn("handshake lines the adapter sees: CTS=1 DSR=1 DCD=1 RI=0  (from serial_tap)", text)
 
     def test_wireshark_captures_of_an_ftdi_adapter(self):
         real = self.files.binary("real.pcapng", ftdi_capture(lines(5), status=0x31))       # CTS and DSR on
         ours = self.files.binary("pi.pcapng", ftdi_capture(lines(5, clock_offset_s=-3600), status=0x01))
         rc, text = run(real, ours)
         self.assertEqual(rc, 0, text)
-        self.assertIn("5 líneas completas, 0 que no lo son", text)
-        self.assertIn("una línea cada 5.00 s", text)
-        self.assertIn("el PC abrió el puerto a 9600 8N1", text)
-        self.assertIn("CTS=1 DSR=1 DCD=0 RI=0  (de bytes de estado del FTDI)", text)
-        self.assertIn("línea de control CTS: BIS 1 · Pi 0", text)
-        self.assertIn("línea de control DSR: BIS 1 · Pi 0", text)
-        self.assertIn("reloj de la línea frente al del PC: BIS +0.0 s · Pi -3600 s", text)
-        self.assertNotIn("longitud de las líneas", text)
+        self.assertIn("5 complete lines, 0 that are not", text)
+        self.assertIn("one line every 5.00 s", text)
+        self.assertIn("the PC opened the port at 9600 8N1", text)
+        self.assertIn("CTS=1 DSR=1 DCD=0 RI=0  (from FTDI status bytes)", text)
+        self.assertIn("handshake line CTS: BIS 1 · Pi 0", text)
+        self.assertIn("handshake line DSR: BIS 1 · Pi 0", text)
+        self.assertIn("line clock against the PC's: BIS +0.0 s · Pi -3600 s", text)
+        self.assertNotIn("line length", text)
 
     def test_period_and_extra_bytes(self):
         real = self.files.tap("real", "BIS", lines(4))
         ours = self.files.tap("pi", "PI", [b"\r\n" + x for x in lines(4, every_s=1)], every_s=1)
         rc, text = run(real, ours)
-        self.assertIn("una línea cada: BIS 5.00 s · Pi 1.00 s", text)
-        self.assertIn("bytes fuera de las líneas: BIS 0 () · Pi 6 (0d 0a 0d 0a 0d 0a)", text)
+        self.assertIn("one line every: BIS 5.00 s · Pi 1.00 s", text)
+        self.assertIn("bytes outside the lines: BIS 0 () · Pi 6 (0d 0a 0d 0a 0d 0a)", text)
 
     def test_one_capture_and_errors(self):
         rc, text = run(self.files.binary("real.bin", b"".join(REAL)))
         self.assertEqual(rc, 0, text)
-        self.assertIn("== Captura:", text)
-        self.assertIn("primera línea: 01/01/2026 00:30:20|      10|", text)
+        self.assertIn("== Capture:", text)
+        self.assertIn("first line: 01/01/2026 00:30:20|      10|", text)
         self.assertIn("|\\r\\n\\0", text)
         rc, text = run(self.files.binary("noise.bin", bytes(range(200))))
         self.assertEqual(rc, 1)
-        self.assertIn("Ninguna línea del BIS", text)
+        self.assertIn("No BIS line", text)
         rc, text = run(self.files.binary("real.bin", b"".join(REAL)), self.files.binary("noise.bin", b"\xff" * 50))
         self.assertEqual(rc, 1)
-        self.assertIn("No se pueden comparar", text)
+        self.assertIn("Cannot compare", text)
         rc, text = run(self.files.path("missing.pcapng"))
         self.assertEqual(rc, 1)
-        self.assertIn("No existe", text)
+        self.assertIn("does not exist", text)
 
 
 class TestHandshakeLinesInCaptures(unittest.TestCase):

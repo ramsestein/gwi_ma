@@ -88,35 +88,35 @@ class TestBinaryCompare(unittest.TestCase):
         rc, text = run(real, pi)
         self.assertEqual(rc, 0, text)
         # what each capture shows
-        self.assertIn("VitalRecorder envió 2 tramas (seq 0, 1); la petición de arranque: " + REQUEST.hex(" "), text)
-        self.assertIn("acuses: el más lento a los 12 ms", text)
-        self.assertIn("primera trama 1010 ms después de que VitalRecorder abriera el puerto", text)
-        self.assertIn("VitalRecorder no envió nada (ya llegaban datos)", text)
-        self.assertIn("EEG 0x32: 48 de 90 bytes, 8.00/s, seq 1..48 (0 saltos)", text)
-        self.assertIn("EEG: 2 canales a 128 Hz, 16 muestras por trama", text)
-        self.assertIn("VitalRecorder abrió el puerto a", text)
+        self.assertIn("VitalRecorder sent 2 frames (seq 0, 1); the start request: " + REQUEST.hex(" "), text)
+        self.assertIn("acks: the slowest after 12 ms", text)
+        self.assertIn("first frame 1010 ms after VitalRecorder opened the port", text)
+        self.assertIn("VitalRecorder sent nothing (data was already coming)", text)
+        self.assertIn("EEG 0x32: 48 of 90 bytes, 8.00/s, seq 1..48 (0 gaps)", text)
+        self.assertIn("EEG: 2 channels at 128 Hz, 16 samples per frame", text)
+        self.assertIn("VitalRecorder opened the port at", text)
         # what the Pi did differently
-        self.assertIn("EEG 0x32, saltos de seq (tramas perdidas): BIS 0 · Pi 1", text)
-        self.assertIn("tramas con el checksum mal: BIS 0 · Pi 1", text)
-        self.assertIn("EEG más a golpes (95 % de los huecos por debajo de): BIS 125 ms · Pi 497 ms", text)
-        self.assertIn("línea de control CTS: BIS 0 · Pi 1", text)
-        self.assertIn("línea de control DSR: BIS 0 · Pi 1", text)
-        self.assertIn("Nota: petición de arranque: al BIS VitalRecorder la envió; a la Pi, no la envió", text)
-        self.assertIn("Valores del bloque combinado", text)
-        self.assertNotIn("Sin comparar", text)
+        self.assertIn("EEG 0x32, seq gaps (lost frames): BIS 0 · Pi 1", text)
+        self.assertIn("frames with a bad checksum: BIS 0 · Pi 1", text)
+        self.assertIn("EEG more bursty (95 % of the gaps below): BIS 125 ms · Pi 497 ms", text)
+        self.assertIn("handshake line CTS: BIS 0 · Pi 1", text)
+        self.assertIn("handshake line DSR: BIS 0 · Pi 1", text)
+        self.assertIn("Note: start request: to the BIS, VitalRecorder sent it; to the Pi, did not send it", text)
+        self.assertIn("Values of the combined block", text)
+        self.assertNotIn("Not compared", text)
 
     def test_same_transport(self):
         real = self.write("bis.pcapng", real_bis())
         pi = self.write("pi.pcapng", capture(stream(0.05, 6, seq0=500)))
         rc, text = run(real, pi)
         self.assertEqual(rc, 0, text)
-        self.assertIn("Sin diferencias", text)
+        self.assertIn("No differences", text)
 
     def test_unacknowledged_requests(self):
         real = self.write("bis.pcapng", real_bis())
         pi = self.write("pi.pcapng", capture(stream(2.0, 4), host=[(1.0, REQUEST)]))      # never acked
         rc, text = run(real, pi)
-        self.assertIn("peticiones de VitalRecorder sin acuse: BIS ninguna · Pi 0, 1", text)
+        self.assertIn("VitalRecorder requests without ack: BIS none · Pi 0, 1", text)
 
     def test_bridge_recording_and_errors(self):
         path = os.path.join(self.tmp.name, "pi_frames.csv")
@@ -127,14 +127,14 @@ class TestBinaryCompare(unittest.TestCase):
                 w.writerow([k, f"{t:.6f}", 0, 0, "", len(raw), 1, raw.hex(" ")])
         rc, text = run(path)
         self.assertEqual(rc, 0, text)
-        self.assertIn("== Captura:", text)
-        self.assertIn("valores 0x34: 3 de 142 bytes", text)
-        self.assertNotIn("VitalRecorder envió", text)                 # a recording has only the BIS side
+        self.assertIn("== Capture:", text)
+        self.assertIn("values 0x34: 3 of 142 bytes", text)
+        self.assertNotIn("VitalRecorder sent", text)                 # a recording has only the BIS side
         rc, text = run(self.write("bis.pcapng", real_bis()), path)
-        self.assertIn("Sin comparar: las líneas de control", text)
+        self.assertIn("Not compared: the handshake lines", text)
         rc, text = run(self.write("noise.bin", bytes(range(100))))
         self.assertEqual(rc, 1)
-        self.assertIn("Ninguna trama BA AB", text)
+        self.assertIn("No BA AB frame", text)
         rc, text = run(os.path.join(self.tmp.name, "missing.pcapng"))
         self.assertEqual(rc, 1)
 

@@ -100,25 +100,25 @@ def choose_port(question: str, ask: Callable[[str], str] = input, out: Callable[
         before = ports_fn()
         free = [p for p in before if p.device not in exclude]
         if free:
-            out("  Puertos conectados:")
+            out("  Connected ports:")
             for k, p in enumerate(free, 1):
                 out(f"    {k}. {describe(p)}")
         elif before:
-            out("  No hay ningún otro puerto conectado.")
+            out("  No other port connected.")
         else:
-            out("  No hay ningún puerto serie conectado.")
-        skip = ", s = saltar" if allow_skip else ""
-        answer = ask(f"{question} Escribe su número, o enchufa su USB ahora y pulsa Enter{skip}: ").strip().lower()
+            out("  No serial port connected.")
+        skip = ", s = skip" if allow_skip else ""
+        answer = ask(f"{question} Type its number, or plug its USB in now and press Enter{skip}: ").strip().lower()
         if allow_skip and answer == "s":
             return None
         if answer.isdigit():
             n = int(answer)
             if 1 <= n <= len(free):
                 return free[n - 1].device
-            out(f"  No hay un {n} en la lista.")
+            out(f"  There is no {n} in the list.")
             continue
         if answer:
-            out("  Escribe un número de la lista, o pulsa Enter después de enchufar el USB.")
+            out("  Type a number from the list, or press Enter after plugging the USB in.")
             continue
         known = {p.device for p in before}
         waited = 0.0
@@ -129,12 +129,12 @@ def choose_port(question: str, ask: Callable[[str], str] = input, out: Callable[
             sleep(0.5)
             waited += 0.5
         if len(new) == 1:
-            out(f"  Ha aparecido {describe(new[0])}")
+            out(f"  New port: {describe(new[0])}")
             return new[0].device
         if not new:
-            out("  No ha aparecido ningún puerto nuevo. Enchufa el USB y pulsa Enter, o escribe su número.")
+            out("  No new port appeared. Plug the USB in and press Enter, or type its number.")
         else:
-            out(f"  Han aparecido {len(new)} puertos a la vez: enchúfalos de uno en uno, o escribe el número.")
+            out(f"  {len(new)} ports appeared at once: plug them in one at a time, or type the number.")
 
 
 def main(argv=None) -> int:

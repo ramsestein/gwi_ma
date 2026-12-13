@@ -24,7 +24,7 @@ plugged into it, and the bridge's port 2 through the null-modem that goes to
 Masimo. Then the handshake lines are the ones Masimo would see.
 
 Usage:
-  python -m src.protocols.bis_ascii_compare dumps/bis_real.pcapng dumps/pi_puerto2.pcapng
+  python -m src.protocols.bis_ascii_compare dumps/bis_real.pcapng dumps/pi_port2.pcapng
   python -m src.protocols.bis_ascii_compare dumps/bis_real.pcapng
 """
 import argparse
@@ -46,7 +46,7 @@ from src.protocols import bis_ascii as ba
 PCAP_MAGICS = (b"\x0a\x0d\x0d\x0a", b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1",
                b"\xa1\xb2\x3c\x4d")
 LINE_NAMES = ("CTS", "DSR", "DCD", "RI")
-FIELD_NAMES = (["fecha"] + list(ba.HEADER_NAMES)
+FIELD_NAMES = (["time"] + list(ba.HEADER_NAMES)
                + [f"{b}.{f}" for b in ba.BLOCK_NAMES for f, _, _ in ba.BLOCK_FIELDS])
 HEX_FIELDS = {f"{b}.{f}" for b in ba.BLOCK_NAMES for f, _, kind in ba.BLOCK_FIELDS if kind.startswith("hex")}
 DATE_RE = re.compile(r"\d\d/\d\d/\d{4} \d\d:\d\d:\d\d")
@@ -96,7 +96,7 @@ def _load_pcap(path: str, raw: bytes) -> Capture:
     modem = conv.summary.get("modem_lines") or {}
     return Capture(path, bytes(stream), times, datetime.datetime.fromtimestamp(t0),
                    settings_text(conv.summary.get("line_settings") or {}),
-                   {k: set(v) for k, v in modem.items()}, "bytes de estado del FTDI" if modem else "")
+                   {k: set(v) for k, v in modem.items()}, "FTDI status bytes" if modem else "")
 
 
 def _load_csv(path: str) -> Capture:
@@ -127,7 +127,7 @@ def _load_csv(path: str) -> Capture:
             cap.settings = settings_text(summary.get("line_settings") or {})
             if summary.get("modem_lines"):
                 cap.lines_seen = {k: set(v) for k, v in summary["modem_lines"].items()}
-                cap.lines_source = "bytes de estado del FTDI"
+                cap.lines_source = "FTDI status bytes"
     return cap
 
 
@@ -145,23 +145,23 @@ def load(path: str) -> Capture:
 
 def cell_shape(name: str, text: str) -> str:
     """How a field is printed, without its value: width, alignment and kind."""
-    if name == "fecha":
-        return "MM/DD/AAAA hh:mm:ss" if DATE_RE.fullmatch(text) else f"otra ({len(text)} caracteres)"
+    if name == "time":
+        return "MM/DD/YYYY hh:mm:ss" if DATE_RE.fullmatch(text) else f"other ({len(text)} characters)"
     s = text.strip(" ")
     if not s:
-        return f"{len(text)} espacios"
+        return f"{len(text)} spaces"
     left, right = text.startswith(" "), text.endswith(" ")
-    align = ("a la derecha" if left and not right else "a la izquierda" if right and not left
-             else "sin espacios" if not left else "centrado")
+    align = ("right-aligned" if left and not right else "left-aligned" if right and not left
+             else "no spaces" if not left else "centered")
     if name in HEX_FIELDS and re.fullmatch(r"[0-9a-fA-F]+", s):
-        kind = "hex" + (" en mayúsculas" if re.search(r"[A-F]", s) else "")
+        kind = "hex" + (" in upper case" if re.search(r"[A-F]", s) else "")
     elif re.fullmatch(r"-?\d+\.\d+", s):
-        kind = f"número con {len(s.split('.')[1])} decimal(es)"
+        kind = f"number with {len(s.split('.')[1])} decimal(s)"
     elif re.fullmatch(r"-?\d+", s):
-        kind = "entero"
+        kind = "integer"
     else:
-        kind = "texto"
-    return f"{len(text)} caracteres, {align}, {kind}"
+        kind = "text"
+    return f"{len(text)} characters, {align}, {kind}"
 
 
 @dataclass
@@ -233,9 +233,9 @@ def _counter(c: Counter) -> str:
 
 def _lines_text(a: Analysis) -> str:
     if not a.cap.lines_seen:
-        return "no se ven en esta captura (usa serial_tap, o un adaptador FTDI con Wireshark)"
+        return "not visible in this capture (use serial_tap, or an FTDI adapter with Wireshark)"
     return " ".join(f"{n}={'/'.join(map(str, sorted(a.cap.lines_seen[n])))}" for n in LINE_NAMES
-                    if n in a.cap.lines_seen) + f"  (de {a.cap.lines_source})"
+                    if n in a.cap.lines_seen) + f"  (from {a.cap.lines_source})"
 
 
 def _seconds(x: float) -> str:
@@ -245,23 +245,23 @@ def _seconds(x: float) -> str:
 def describe(label: str, a: Analysis) -> List[str]:
     cap = a.cap
     out = [f"== {label}: {cap.path}",
-           f"  {len(a.lines)} líneas completas, {len(a.others)} que no lo son; {len(cap.data)} bytes"
-           + (f"; el PC abrió el puerto a {cap.settings}" if cap.settings else "")]
+           f"  {len(a.lines)} complete lines, {len(a.others)} that are not; {len(cap.data)} bytes"
+           + (f"; the PC opened the port at {cap.settings}" if cap.settings else "")]
     if not a.lines:
-        out.append(f"  Ninguna línea del BIS. Primeros bytes: {cap.data[:32].hex(' ') or '(nada)'}. "
-                   "Si salen bytes sin sentido, mira la velocidad (9600 8N1) y el cable.")
+        out.append(f"  No BIS line. First bytes: {cap.data[:32].hex(' ') or '(none)'}. "
+                   "If the bytes make no sense, check the speed (9600 8N1) and the cable.")
         return out
-    out.append(f"  longitud: {_counter(a.lengths)} · final tras el último '|': {_counter(a.endings)} · "
-               f"bytes fuera de las líneas: {len(a.outside)}"
+    out.append(f"  length: {_counter(a.lengths)} · ending after the last '|': {_counter(a.endings)} · "
+               f"bytes outside the lines: {len(a.outside)}"
                + (f" ({visible(a.outside[:24])})" if a.outside else ""))
     if a.period:
         med, lo, hi = a.period
-        out.append(f"  una línea cada {med:.2f} s ({lo:.2f} a {hi:.2f})")
+        out.append(f"  one line every {med:.2f} s ({lo:.2f} to {hi:.2f})")
     if a.clock_offset_s is not None:
-        out.append(f"  reloj de la línea frente al del PC: {_seconds(a.clock_offset_s)}")
-    out.append(f"  líneas de control que ve el adaptador: {_lines_text(a)}")
-    out.append("  cabecera: " + ", ".join(f"{k} {'/'.join(sorted(v))}" for k, v in a.header.items()))
-    out.append(f"  primera línea: {visible(a.lines[0][1])}")
+        out.append(f"  line clock against the PC's: {_seconds(a.clock_offset_s)}")
+    out.append(f"  handshake lines the adapter sees: {_lines_text(a)}")
+    out.append("  header: " + ", ".join(f"{k} {'/'.join(sorted(v))}" for k, v in a.header.items()))
+    out.append(f"  first line: {visible(a.lines[0][1])}")
     return out
 
 
@@ -273,41 +273,41 @@ def differences(real: Analysis, ours: Analysis) -> Tuple[List[str], List[str]]:
         diffs.append(f"{what}: BIS {x} · Pi {y}")
 
     if set(real.lengths) != set(ours.lengths):
-        both("longitud de las líneas", _counter(real.lengths), _counter(ours.lengths))
+        both("line length", _counter(real.lengths), _counter(ours.lengths))
     if set(real.endings) != set(ours.endings):
-        both("final de línea", _counter(real.endings), _counter(ours.endings))
+        both("line ending", _counter(real.endings), _counter(ours.endings))
     if bool(real.outside) != bool(ours.outside):
-        both("bytes fuera de las líneas", f"{len(real.outside)} ({real.outside[:16].hex(' ')})",
+        both("bytes outside the lines", f"{len(real.outside)} ({real.outside[:16].hex(' ')})",
              f"{len(ours.outside)} ({ours.outside[:16].hex(' ')})")
     for name in FIELD_NAMES:
         extra = ours.shapes[name] - real.shapes[name]
         if extra and real.shapes[name]:
-            both(f"campo {name}", " | ".join(sorted(real.shapes[name])), " | ".join(sorted(ours.shapes[name])))
+            both(f"field {name}", " | ".join(sorted(real.shapes[name])), " | ".join(sorted(ours.shapes[name])))
     for name in ba.HEADER_NAMES:
         if ours.header[name] - real.header[name]:
-            both(f"cabecera {name}", "/".join(sorted(real.header[name])), "/".join(sorted(ours.header[name])))
+            both(f"header {name}", "/".join(sorted(real.header[name])), "/".join(sorted(ours.header[name])))
     if real.period and ours.period:
         if abs(real.period[0] - ours.period[0]) > PERIOD_TOLERANCE_S:
-            both("una línea cada", f"{real.period[0]:.2f} s", f"{ours.period[0]:.2f} s")
+            both("one line every", f"{real.period[0]:.2f} s", f"{ours.period[0]:.2f} s")
     else:
-        unknown.append("cada cuánto llegan las líneas (hace falta la hora de cada línea: .pcapng o _timeline.csv)")
+        unknown.append("how often the lines come (needs the time of each line: .pcapng or _timeline.csv)")
     if real.clock_offset_s is not None and ours.clock_offset_s is not None:
         if abs(real.clock_offset_s - ours.clock_offset_s) > CLOCK_TOLERANCE_S:
-            both("reloj de la línea frente al del PC", _seconds(real.clock_offset_s), _seconds(ours.clock_offset_s))
+            both("line clock against the PC's", _seconds(real.clock_offset_s), _seconds(ours.clock_offset_s))
     else:
-        unknown.append("el reloj de la línea (hace falta un .pcapng, o un _timeline.csv con su _summary.json)")
+        unknown.append("the line clock (needs a .pcapng, or a _timeline.csv with its _summary.json)")
     if real.cap.lines_seen and ours.cap.lines_seen:
         for n in LINE_NAMES:
             r, o = real.cap.lines_seen.get(n, set()), ours.cap.lines_seen.get(n, set())
             if r and o and r != o:
-                both(f"línea de control {n}", "/".join(map(str, sorted(r))), "/".join(map(str, sorted(o))))
+                both(f"handshake line {n}", "/".join(map(str, sorted(r))), "/".join(map(str, sorted(o))))
     else:
-        unknown.append("las líneas de control CTS, DSR y DCD (captura con serial_tap, o Wireshark con un adaptador FTDI)")
+        unknown.append("the handshake lines CTS, DSR and DCD (capture with serial_tap, or Wireshark with an FTDI adapter)")
     return diffs, unknown
 
 
 def values_table(real: Analysis, ours: Analysis) -> List[str]:
-    out = ["Valores (se espera que cambien; BIS | Pi):"]
+    out = ["Values (expected to differ; BIS | Pi):"]
     for k, block in enumerate(ba.BLOCK_NAMES):
         r, o = real.summary["blocks"][k], ours.summary["blocks"][k]
         out.append(f"  {block}: " + ", ".join(f"{name} {r[name]} | {o[name]}" for name, _, _ in ba.BLOCK_FIELDS))
@@ -316,7 +316,7 @@ def values_table(real: Analysis, ours: Analysis) -> List[str]:
 
 def report(paths: Sequence[str]) -> Tuple[str, int]:
     analyses = [analyse(load(p)) for p in paths]
-    labels = ["BIS real", "Pi (puerto 2)"] if len(paths) == 2 else ["Captura"]
+    labels = ["Real BIS", "Pi (port 2)"] if len(paths) == 2 else ["Capture"]
     out: List[str] = []
     for label, a in zip(labels, analyses):
         out += describe(label, a) + [""]
@@ -324,37 +324,37 @@ def report(paths: Sequence[str]) -> Tuple[str, int]:
         return "\n".join(out).rstrip(), 0 if analyses[0].lines else 1
     real, ours = analyses
     if not real.lines or not ours.lines:
-        out.append("No se pueden comparar: a una de las capturas no le llega ninguna línea del BIS.")
+        out.append("Cannot compare: one of the captures has no BIS line.")
         return "\n".join(out), 1
     diffs, unknown = differences(real, ours)
     if diffs:
-        out.append("Diferencias de forma (lo que puede hacer que Masimo acepte una y no la otra):")
+        out.append("Differences in form (what can make Masimo take one and not the other):")
         out += [f"  - {d}" for d in diffs]
     else:
-        out.append("Misma forma: la misma longitud, el mismo final, los campos igual de anchos y alineados, "
-                   "la misma cabecera" + (" y la misma cadencia" if real.period and ours.period else "") + ".")
+        out.append("Same form: the same length, the same ending, the fields as wide and aligned the same way, "
+                   "the same header" + (" and the same rate" if real.period and ours.period else "") + ".")
     if unknown:
-        out.append("Sin comparar: " + "; ".join(unknown) + ".")
+        out.append("Not compared: " + "; ".join(unknown) + ".")
     out += [""] + values_table(real, ours)
     return "\n".join(out), 0
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Compara la salida ASCII del BIS real con la del puerto 2 de la Pi.")
-    parser.add_argument("captures", nargs="+", metavar="CAPTURA",
-                        help="BIS real y Pi (.pcapng de Wireshark, _timeline.csv o .bin de serial_tap); una sola, "
-                             "para describirla")
+    parser = argparse.ArgumentParser(description="Compare the real BIS's ASCII output with the Pi's port 2.")
+    parser.add_argument("captures", nargs="+", metavar="CAPTURE",
+                        help="real BIS and Pi (Wireshark .pcapng, serial_tap _timeline.csv or .bin); just one, "
+                             "to describe it")
     args = parser.parse_args(argv)
     if len(args.captures) > 2:
-        parser.error("una o dos capturas")
+        parser.error("one or two captures")
     for path in args.captures:
         if not os.path.isfile(path):
-            print(f"No existe {path}.")
+            print(f"{path} does not exist.")
             return 1
     try:
         text, rc = report(args.captures)
     except ValueError as e:
-        print(f"No puedo leer la captura: {e}")
+        print(f"Cannot read the capture: {e}")
         return 1
     print(text)
     return rc
