@@ -18,6 +18,9 @@ BIS bridge: reads the BIS binary stream on port 1 and serves the other ports.
                        nothing arrives for 1 s), each frame is acknowledged as
                        the BIS does; it never reaches the BIS.
 
+All three ports open with DTR and RTS off: the real BIS drives no handshake
+line, and Masimo took the ASCII only after the Pi stopped driving them.
+
 Each port reopens on its own after an error or an unplug. Ports 2 and 3 are
 written from their own threads, so a problem on either never stops port 1.
 Only complete frames are forwarded, so after a reconnection VitalRecorder never
@@ -64,7 +67,7 @@ MAX_LENGTH = 1024        # longest payload accepted; the BIS sends 80 and 134 by
 STALE_S = 3.0            # without frames for longer than this, the BIS counts as silent
 SILENCE_HINT_S = 10.0    # with not a single byte from the BIS after this long, say what to check
 SILENCE_HINT = ("port 1: not a single byte from the BIS in {:.0f} s. Check that it is on, that its serial "
-                "output is set to binary and the cable (see docs/desarrollo/prototipo_traductor.md).")
+                "output is set to binary and the cable (see docs/development/bridge_prototype.md).")
 START_AFTER_S = 1.0      # VitalRecorder sends the start request after 1 s without data
 START_RETRY_S = 5.0      # and the bridge repeats it this often while the BIS stays silent
 # What VitalRecorder sends to a silent BIS (captured with USBPcap): two host frames,
@@ -618,10 +621,10 @@ def run_bridge(bis: str, masimo: Optional[str] = None, research: Optional[str] =
     bis_port = port("bis", "port 1 (BIS)", PortSpec("BIS", bis, baud, dtr=False, rts=False))
     masimo_out = research_out = None
     if masimo:
-        masimo_out = Output(port("masimo", "port 2 (Masimo)", PortSpec("MASIMO", masimo, masimo_baud)),
+        masimo_out = Output(port("masimo", "port 2 (Masimo)", PortSpec("MASIMO", masimo, masimo_baud, dtr=False, rts=False)),
                             report=report)
     if research:
-        research_out = Output(port("research", "port 3 (research)", PortSpec("RESEARCH", research, baud)),
+        research_out = Output(port("research", "port 3 (research)", PortSpec("RESEARCH", research, baud, dtr=False, rts=False)),
                               report=report, responder=BisAcknowledger())
     bridge = Bridge(bis_port, research_out, masimo_out, ascii_period=ascii_period, report=report,
                     start_request=start_request)

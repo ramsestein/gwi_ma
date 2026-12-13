@@ -1,41 +1,52 @@
 # gwi_ma
 
-Documentation of the Método Clínic (getting OR devices to both the Masimo
+Documentation of the Método Clínic (getting OR devices to both a Masimo
 concentrator and a research PC with VitalRecorder), plus the toolkit used to
-reverse engineer the serial protocols. README.md is the entry point; the method
-is in `docs/` (index `docs/README.md`), written in Spanish:
-- layer 1, BIS: a Raspberry Pi converts its binary to Masimo's ASCII and
-  forwards the binary to VitalRecorder (`docs/capa1_bis.md`). Tested.
-- layer 2, Maquet/Getinge Servo ventilator (Servo-i, Servo-s, Servo-U): RS-232 Y cable with the null-modem built in, one
-  branch to Masimo, the other straight to the PC's adapter
-  (`docs/capa2_ventilador.md`). Tested. Pinout and speed not documented yet.
-- layer 3, Dräger C700 monitor: RS-232 splitter on the monitor ⇄ Masimo link (Masimo
-  polls), PC branch without TX (listen only) (`docs/capa3_monitor.md`). Bench
-  only: VitalRecorder records through it; OR test pending.
-- shared: `docs/metodo.md`, `docs/cables.md`, `docs/pc_investigacion.md`,
-  `docs/quirofano.md`; BIS protocols in `docs/protocolos/`; development notes
-  in `docs/desarrollo/`.
+reverse engineer the serial protocols. Meant to be shared with the VitalDB team,
+so the repo is in English: docs, README, tool output. (The Pi repo,
+interfaz_bis_medtronic_raspi, keeps its Spanish interface.) README.md is the
+entry point; the method is in `docs/` (index `docs/README.md`):
+- layer 1, Medtronic BIS: a Raspberry Pi reads its Legacy Binary, sends ASCII to
+  Masimo and forwards the binary to VitalRecorder (device `BIS (binary)`)
+  (`docs/layer1_bis.md`). Tested.
+- layer 2, Maquet/Getinge Servo-i/s/U ventilator: RS-232 Y cable on the bottom
+  RS-232 port, one branch to Masimo, the other (null-modem built in) to the PC's
+  adapter; VitalRecorder device `Servo-i` (9600 E, XON/XOFF) or `Servo-u`
+  (19200) (`docs/layer2_ventilator.md`). Tested. Y wiring not documented yet.
+- layer 3, Dräger Infinity C700 monitor: RS-232 splitter on the P2500 export link
+  with Masimo (Masimo polls), PC branch without TX (listen only); VitalRecorder
+  device `Infinity` (`docs/layer3_monitor.md`). Bench only: VitalRecorder records
+  through it; OR test pending.
+- shared: `docs/method.md`, `docs/cables.md`, `docs/research_pc.md`,
+  `docs/operating_room.md`; BIS protocols in `docs/protocols/`; development
+  notes in `docs/development/`.
+Device ports, cables, serial settings and VitalRecorder device types come from
+VitalDB's Hardware Connection Guide
+(https://vitaldb.net/docs/?documentId=VitalRecorder%2Fconnection-guide%2Fdevices%2FREADME.md)
+and its per-device pages, linked from the layer docs.
 The user reported (Dec 2026) layers 1 and 2 tested and layer 3 bench only.
 Earlier notes called the ventilator Dräger and the monitor Philips, which was
-wrong: the ventilator is a Maquet/Getinge Servo and the monitor a
-Dräger C700.
+wrong.
 
 ## BIS VISTA → Masimo bridge (layer 1)
 
 A Raspberry Pi acts as a translator with three USB-RS232 ports: port 1 talks the
 BIS binary protocol (which carries the raw EEG) as the BIS host; port 2 emulates
-the BIS ASCII output towards a Masimo concentrator; port 3 emulates a BIS in Vista
-Binary so the research PCs keep their current VitalRecorder setup (decided;
-Vista Binary vs Legacy Binary still open). Captures are done on a Windows PC with
+the BIS ASCII output towards a Masimo concentrator; port 3 forwards the BIS
+binary so the research PCs keep their current VitalRecorder setup. The binary
+mode is Legacy Binary: VitalDB's BIS VISTA guide lists ASCII (VitalRecorder
+device `VISTA`), Legacy Binary (numerics + 128 Hz EEG, device `BIS (binary)`)
+and VISTA Binary (not used by VitalRecorder), and warns that a crossover cable
+on the BIS can cause an "Unrecoverable Monitor Exception". Captures are done on a Windows PC with
 VitalRecorder and Wireshark + USBPcap, and the translator is prototyped on that
 PC (BIS <-> PC <-> Masimo) before moving to the Pi. Plan, phases and open
-decisions: `docs/desarrollo/plan_puente_bis.md`. Windows setup: `docs/desarrollo/preparar_windows.md`.
+decisions: `docs/development/plan.md`. Windows setup: `docs/development/windows_setup.md`.
 Read them before working on this project.
 
 The BIS available now is Medtronic's new model (exact name to be confirmed,
 possibly BIS Advance). Findings so far (plan phase 1.0):
 - ASCII mode: talks on its own, 9600 8N1, one 329-byte line every 5 s, no EEG
-  (`docs/protocolos/bis_ascii.md`).
+  (`docs/protocols/bis_ascii.md`).
 - Binary mode: 57600 8N1 (any DTR/RTS). After power-on or a mode change the BIS
   is silent until a host sends the start request (VitalRecorder: 1 s after opening
   without data, 47 bytes = two host frames, routing 1, seq 0/1; the BIS acks each
@@ -47,7 +58,7 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   BIS ×0.1 at b+6, TOTPOW ×0.01 at b+12, EMG ×0.01 at b+14, SQI ×0.1 at b+16;
   SR, BISBIT, impedances and flags still unconfirmed. Decoder:
   `src/protocols/bis_binary.py`; check against `.vital`:
-  `src/analysis/vital_correlator.py`; notes in `docs/protocolos/bis_binario.md`.
+  `src/analysis/vital_correlator.py`; notes in `docs/protocols/bis_binary.md`.
   The user keeps `.vital` files in `recordings/` (gitignored, on their PC).
 - Cabling: a USB-RS232 adapter plugs straight into the BIS and works (ASCII and
   binary), so the BIS port is female and sends on pin 2. Masimo's cable plugs
@@ -83,7 +94,7 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   one ASCII line every 5 s from the latest 0x34 values (none while the BIS is
   silent); port 3 forwards checksum-valid frames to VitalRecorder. Ports 2/3 run
   in their own threads and all ports reopen on their own; `--record` writes
-  bis_binary's `_frames.csv`. Usage and bench tests: `docs/desarrollo/prototipo_traductor.md`.
+  bis_binary's `_frames.csv`. Usage and bench tests: `docs/development/bridge_prototype.md`.
 - Setup and start from a terminal (SSH on the Pi): `src/bridge/cli.py`
   (`setup` assigns adapters by plugging them one at a time and saves
   `bridge_ports.json`, gitignored; `start`, `show`, `check`). Adapters are found by
@@ -117,7 +128,7 @@ Key decisions so far:
 - VitalRecorder `.vital` files are the ground truth for decoding, when VitalRecorder
   supports the device; otherwise screen values and the device's own export.
 - Active probing (sending bytes to the BIS) only on the bench, never with a patient.
-- Which binary mode (Vista Binary or Legacy Binary) is still to be decided.
+- Binary mode: Legacy Binary (the one VitalRecorder reads with the EEG).
 - Masimo accepts the emulated ASCII (checked with a Masimo unit, Dec 2026).
 
 ## Working model

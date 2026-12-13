@@ -1,58 +1,65 @@
 # Cables
 
-Todo va por RS-232 con conectores DB-9 y solo hacen falta tres patillas:
-**2, 3 y 5** (recepción, transmisión y masa, vistas desde un PC). Ningún montaje
-usa las líneas de control (DTR, RTS, CTS, DSR, DCD, RI).
+Everything runs over RS-232. On DB-9 connectors only three pins are needed:
+**2, 3 and 5** (receive, transmit and ground, as seen from a PC). No setup uses
+the handshake lines (DTR, RTS, CTS, DSR, DCD, RI), except that the Servo's port
+uses XON/XOFF, which travels on the data lines.
 
-## Quién transmite por qué patilla
+VitalDB's
+[Hardware Connection Guide](https://vitaldb.net/docs/?documentId=VitalRecorder%2Fconnection-guide%2Fdevices%2FREADME.md#serial-cables)
+uses the same conventions: a straight (direct) cable connects corresponding
+pins; a crossover or null-modem crosses transmit and receive; M/F and F/F give
+the connector genders; a gender changer does not cross anything. The cable type
+cannot be told reliably by its look.
 
-| Extremo | Conector | Transmite por | Recibe por |
+## Who transmits on which pin
+
+| End | Connector | Transmits on | Receives on |
 | :--- | :--- | :--- | :--- |
-| Adaptador USB-RS232, puerto de un PC | Macho | 3 | 2 |
-| BIS (comprobado) | Hembra | 2 | 3 |
+| USB-RS232 adapter, a PC's serial port | Male | 3 | 2 |
+| BIS (checked) | Female | 2 | 3 |
 
-Dos extremos que transmiten por patillas distintas se unen con un cable directo
-(o enchufados uno en otro, como el adaptador en el BIS). Dos que transmiten por
-la misma patilla necesitan un **null-modem**, que cruza la 2 con la 3 y une las
-5.
+Two ends that transmit on different pins join with a straight cable (or plug
+into each other, like the adapter into the BIS). Two that transmit on the same
+pin need a **null-modem**, which crosses pins 2 and 3 and joins the 5s.
 
-- **Null-modem hembra-hembra:** entre dos conectores macho (dos adaptadores, o un
-  adaptador y la punta macho del cable de Masimo). Si el que hay es hembra-macho,
-  se añade un **cambiador de género** hembra-hembra.
-- **Tapón de lazo:** un conector con la 2 y la 3 unidas. En un adaptador, lo que
-  envía vuelve: prueba el adaptador sin nada más.
+- **Female-female null-modem:** between two male connectors (two adapters, or an
+  adapter and the male end of Masimo's cable). With a female-male one, add a
+  female-female **gender changer**.
+- **Loopback plug:** a connector with pins 2 and 3 joined. On an adapter, what it
+  sends comes back: it tests the adapter alone.
 
-**Saber qué patilla transmite un equipo.** Con el equipo encendido y un polímetro
-entre la masa (patilla 5) y las patillas 2 y 3: la que transmite está en reposo
-a unos −5 a −12 V; la que recibe, cerca de 0 V.
+**Which pin does a device transmit on?** With the device on, measure with a
+multimeter between ground (pin 5) and pins 2 and 3: the transmit pin rests at
+about −5 to −12 V; the receive pin is near 0 V.
 
-## Los cables de cada capa
+## Cables of each layer
 
-| Capa | Tramo | Cable |
+| Layer | Link | Cable |
 | :--- | :--- | :--- |
-| 1, BIS | BIS → Pi, puerto 1 | El adaptador enchufado directo al BIS (o con el cable que se usaba del BIS al PC) |
-| 1, BIS | Pi, puerto 2 → Masimo | Null-modem hembra-hembra + el cable de Masimo que iba al BIS |
-| 1, BIS | Pi, puerto 3 → PC | Null-modem hembra-hembra entre el adaptador de la Pi y el del PC |
-| 2, Servo | Ventilador → Masimo y PC | Cable en Y: una rama a Masimo; la otra, con el null-modem dentro, directa al adaptador del PC |
-| 3, Dräger C700 | Monitor ⇄ Masimo, copia al PC | Splitter RS-232: la conexión con Masimo sigue igual; la rama del PC no lleva la patilla de transmisión |
+| 1, BIS | BIS → Pi port 1 | The adapter plugged straight into the BIS (or with a straight cable). Never a crossover: VitalDB warns it can put the BIS into an "Unrecoverable Monitor Exception" |
+| 1, BIS | Pi port 2 → Masimo | Female-female null-modem + Masimo's cable that went to the BIS |
+| 1, BIS | Pi port 3 → PC | Female-female null-modem between the Pi's adapter and the PC's |
+| 2, Servo | Ventilator → Masimo and PC | Y cable on the bottom RS-232 port: one branch to Masimo; the other, with the null-modem built in, straight to the PC's adapter |
+| 3, Infinity C700 | Monitor ⇄ Masimo, copy to the PC | Splitter on the P2500 export link: the link with Masimo stays as it is; the PC branch has no transmit line |
 
-## Cable en Y y splitter
+## Y cable and splitter
 
-- **Cable en Y.** Un conector al equipo y dos ramas. Lo que transmite el equipo
-  llega a las dos. En la Y del Servo, la rama del PC ya lleva el cruce del
-  null-modem.
-- **Splitter que solo escucha.** La rama del PC lleva solo lo que transmite el
-  equipo (y la masa): el PC oye, pero su transmisión no va a ninguna parte. Es la
-  opción cuando nadie más que Masimo puede hablar con el equipo.
+- **Y cable.** One connector on the device and two branches. What the device
+  transmits reaches both. In the Servo's Y, the PC branch already has the
+  null-modem crossing.
+- **Listen-only splitter.** The PC branch carries only what the device transmits
+  (and ground): the PC hears, but its transmit line goes nowhere. This is the
+  option when nobody but Masimo may talk to the device.
 
-## Aislamiento
+## Isolation
 
-Si el equipo está conectado a un paciente, todo lo que se enchufa a su puerto
-serie va aislado: adaptadores USB-RS232 con aislamiento galvánico, o un aislador
-RS-232 en línea.
+If the device is connected to a patient, anything plugged into its serial port
+is isolated: galvanically isolated USB-RS232 adapters, or an inline RS-232
+isolator.
 
-## Etiquetas
+## Labels
 
-Cada adaptador y cada cable con una etiqueta del equipo y del extremo (por
-ejemplo, "BIS – Pi 1", "Pi 3 – PC"). En el PC, cada adaptador siempre en la misma
-toma del hub.
+Every adapter and cable gets a label with its device and end (for example,
+"BIS – Pi 1", "Pi 3 – PC"). On the PC, each adapter always in the same hub
+socket.
