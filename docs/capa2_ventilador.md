@@ -1,17 +1,19 @@
-# Capa 2: ventilador Dräger, con un cable en Y
+# Capa 2: ventilador Servo, con un cable en Y
 
 **Estado: probado.**
 
+Ventiladores Maquet/Getinge de la familia Servo: Servo-i, Servo-s y Servo-U.
+
 ## Por qué un cable en Y
 
-Masimo y VitalRecorder leen el ventilador con el mismo protocolo de Dräger, así
+Masimo y VitalRecorder leen el ventilador con el mismo protocolo del Servo, así
 que no hace falta traducir nada: basta con que la salida del ventilador llegue a
 los dos.
 
 ## Montaje
 
 ```
-Ventilador Dräger ── cable en Y ──┬───────────────────────── concentrador Masimo
+Ventilador Servo ── cable en Y ───┬───────────────────────── concentrador Masimo
                                   └── null-modem (en la Y) ── adaptador USB-RS232 ── PC de investigación
 ```
 
@@ -20,7 +22,7 @@ Ventilador Dräger ── cable en Y ──┬───────────�
 - La otra rama lleva el null-modem dentro (2 y 3 cruzados), así que se enchufa
   directamente al adaptador USB-RS232 del PC de investigación, sin más cables.
 
-En VitalRecorder, el ventilador se añade con su driver de Dräger en el puerto
+En VitalRecorder, el ventilador se añade con su driver de Maquet/Getinge Servo en el puerto
 COM de ese adaptador ([pc_investigacion.md](pc_investigacion.md)).
 
 ## Comprobar
@@ -51,7 +53,8 @@ COM de ese adaptador ([pc_investigacion.md](pc_investigacion.md)).
 
 Para que otro centro pueda fabricar la Y:
 
-- modelo del ventilador y puerto serie que se usa;
+- puerto serie del ventilador que se usa, y si la misma Y sirve para Servo-i,
+  Servo-s y Servo-U;
 - velocidad y formato del puerto;
 - patillas de cada rama: qué lleva la rama de Masimo, qué lleva la del PC y si
   la del PC tiene conectada su línea de transmisión;

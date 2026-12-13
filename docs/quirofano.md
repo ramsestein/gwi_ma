@@ -43,7 +43,7 @@ Cada capa vuelve a como estaba antes del montaje:
 | Capa | Cómo |
 | :--- | :--- |
 | 1, BIS | El cable de Masimo directo al BIS, y la salida serie del BIS en ASCII. VitalRecorder pierde el BIS |
-| 2, Dräger | Quitar la Y y poner el cable original del ventilador a Masimo |
-| 3, Philips | Quitar el splitter y poner el cable original del monitor a Masimo |
+| 2, Servo | Quitar la Y y poner el cable original del ventilador a Masimo |
+| 3, Dräger C700 | Quitar el splitter y poner el cable original del monitor a Masimo |
 
 Tener a mano en el quirófano los cables originales.

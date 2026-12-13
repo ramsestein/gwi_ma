@@ -6,16 +6,19 @@ reverse engineer the serial protocols. README.md is the entry point; the method
 is in `docs/` (index `docs/README.md`), written in Spanish:
 - layer 1, BIS: a Raspberry Pi converts its binary to Masimo's ASCII and
   forwards the binary to VitalRecorder (`docs/capa1_bis.md`). Tested.
-- layer 2, Dräger ventilator: RS-232 Y cable with the null-modem built in, one
+- layer 2, Maquet/Getinge Servo ventilator (Servo-i, Servo-s, Servo-U): RS-232 Y cable with the null-modem built in, one
   branch to Masimo, the other straight to the PC's adapter
-  (`docs/capa2_ventilador.md`). Tested. Pinout, model and speed not documented yet.
-- layer 3, Philips monitor: RS-232 splitter on the monitor ⇄ Masimo link (Masimo
+  (`docs/capa2_ventilador.md`). Tested. Pinout and speed not documented yet.
+- layer 3, Dräger C700 monitor: RS-232 splitter on the monitor ⇄ Masimo link (Masimo
   polls), PC branch without TX (listen only) (`docs/capa3_monitor.md`). Bench
   only: VitalRecorder records through it; OR test pending.
 - shared: `docs/metodo.md`, `docs/cables.md`, `docs/pc_investigacion.md`,
   `docs/quirofano.md`; BIS protocols in `docs/protocolos/`; development notes
   in `docs/desarrollo/`.
 The user reported (Dec 2026) layers 1 and 2 tested and layer 3 bench only.
+Earlier notes called the ventilator Dräger and the monitor Philips, which was
+wrong: the ventilator is a Maquet/Getinge Servo and the monitor a
+Dräger C700.
 
 ## BIS VISTA → Masimo bridge (layer 1)
 
@@ -52,7 +55,8 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   same as towards the research PC (Pi port 3 to a PC adapter: tested, works).
 - ASCII line ends in CR LF NUL; each ASCII block is the binary block printed
   (`src/protocols/bis_ascii.py` builds it and rebuilds real lines byte for byte).
-- Masimo did not take the Pi's ASCII at the first try (cause not found yet).
+- Masimo did not take the Pi's ASCII at the first try; it takes it with the
+  current version (DTR/RTS off on ports 2 and 3; user, Dec 2026).
   `src/protocols/bis_ascii_compare.py` compares a capture of the real BIS ASCII
   with one of port 2 (USBPcap .pcapng or serial_tap): line form, period, line
   clock against the PC's, and the handshake lines the adapter saw (serial_tap
@@ -101,8 +105,8 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
 Key decisions so far:
 - The research PC (VitalRecorder, USB hub) is where every OR device is
   recorded; the Pi is only the BIS protocol converter in front of it. The
-  Dräger ventilator reaches Masimo and the PC through a Y cable (null-modem in
-  the PC branch). The Philips monitor reaches the PC through a splitter on its
+  Servo ventilator reaches Masimo and the PC through a Y cable (null-modem in
+  the PC branch). The Dräger C700 monitor reaches the PC through a splitter on its
   link with Masimo; the PC branch has no TX, so the PC only hears the monitor's
   answers to Masimo (nothing while Masimo is not polling).
 - The Pi is the only host of the BIS. Ports 2 and 3 are served from the Pi's
@@ -114,8 +118,7 @@ Key decisions so far:
   supports the device; otherwise screen values and the device's own export.
 - Active probing (sending bytes to the BIS) only on the bench, never with a patient.
 - Which binary mode (Vista Binary or Legacy Binary) is still to be decided.
-- Masimo acceptance of the emulated ASCII is validated only once a Masimo unit
-  is available.
+- Masimo accepts the emulated ASCII (checked with a Masimo unit, Dec 2026).
 
 ## Working model
 

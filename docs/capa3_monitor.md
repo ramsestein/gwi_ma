@@ -1,4 +1,4 @@
-# Capa 3: monitor Philips, con un splitter que solo escucha
+# Capa 3: monitor Dräger C700, con un splitter que solo escucha
 
 **Estado: banco.** En banco, VitalRecorder graba el monitor por la rama que solo
 escucha. Falta probarlo en quirófano.
@@ -17,11 +17,11 @@ el único interlocutor del monitor, y nada que haga el PC puede llegarle.
 ## Montaje
 
 ```
-Monitor Philips ◄──► splitter RS-232 ◄──────────────────► concentrador Masimo (pide los datos)
-                          └── rama sin TX ── adaptador USB-RS232 ── PC de investigación (solo escucha)
+Monitor Dräger C700 ◄──► splitter RS-232 ◄──────────────► concentrador Masimo (pide los datos)
+                              └── rama sin TX ── adaptador USB-RS232 ── PC de investigación (solo escucha)
 ```
 
-En VitalRecorder, el monitor se añade con su driver de Philips en el puerto COM
+En VitalRecorder, el monitor se añade con su driver de Dräger en el puerto COM
 del adaptador de la rama del splitter
 ([pc_investigacion.md](pc_investigacion.md)).
 
@@ -31,8 +31,8 @@ del adaptador de la rama del splitter
   desconectado del monitor, VitalRecorder no recibe nada del monitor.
 - **El PC recibe lo que pide Masimo, nada más.** Si Masimo no pide un dato (por
   ejemplo, una curva), VitalRecorder tampoco lo tendrá.
-- **Datos del paciente.** Las respuestas del monitor pueden llevar el nombre o
-  el número de historia del paciente. Las capturas de esta rama no se suben al
+- **Datos del paciente.** Las respuestas del monitor pueden llevar datos que
+  identifican al paciente. Las capturas de esta rama no se suben al
   repositorio ni se comparten.
 
 ## Comprobar
@@ -62,5 +62,5 @@ En banco (hecho) y después en quirófano (pendiente):
 ## Pendiente
 
 - Prueba en quirófano, con Masimo conectado, durante casos completos.
-- Documentar el modelo del monitor, la velocidad del puerto, el splitter y las
-  patillas de cada rama, y el driver de VitalRecorder que se usa.
+- Documentar la velocidad del puerto, el splitter, las patillas de cada rama y
+  el driver de VitalRecorder que se usa.

@@ -6,8 +6,8 @@ equipo llega por su propio adaptador USB-RS232, todos en un hub USB.
 | Equipo | Adaptador del PC conectado a | Driver en VitalRecorder |
 | :--- | :--- | :--- |
 | BIS | El puerto 3 de la Pi, con un null-modem ([capa 1](capa1_bis.md)) | BIS, como si fuera el monitor |
-| Ventilador Dräger | La rama del PC del cable en Y ([capa 2](capa2_ventilador.md)) | El de su modelo de Dräger |
-| Monitor Philips | La rama sin TX del splitter ([capa 3](capa3_monitor.md)) | El de Philips |
+| Ventilador Servo (Maquet/Getinge) | La rama del PC del cable en Y ([capa 2](capa2_ventilador.md)) | El de Maquet/Getinge Servo |
+| Monitor Dräger C700 | La rama sin TX del splitter ([capa 3](capa3_monitor.md)) | El de Dräger |
 
 ## Material
 

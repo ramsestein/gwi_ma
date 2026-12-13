@@ -60,8 +60,8 @@ conversor de protocolos entre el BIS y ese PC.
 | Equipo | Cómo llega al PC de investigación |
 | :--- | :--- |
 | BIS | A través de la Pi (puerto 3), en binario |
-| Ventilador Dräger | Un cable en Y con el null-modem dentro: una rama a Masimo y la otra directa al adaptador USB del PC ([capa2_ventilador.md](../capa2_ventilador.md)) |
-| Monitor Philips | Un splitter RS-232 duplica la conexión del monitor con Masimo, que es quien le pide los datos. La rama del PC no lleva la patilla de transmisión: el PC solo escucha. En banco, VitalRecorder graba así ([capa3_monitor.md](../capa3_monitor.md)) |
+| Ventilador Servo (Maquet/Getinge) | Un cable en Y con el null-modem dentro: una rama a Masimo y la otra directa al adaptador USB del PC ([capa2_ventilador.md](../capa2_ventilador.md)) |
+| Monitor Dräger C700 | Un splitter RS-232 duplica la conexión del monitor con Masimo, que es quien le pide los datos. La rama del PC no lleva la patilla de transmisión: el PC solo escucha. En banco, VitalRecorder graba así ([capa3_monitor.md](../capa3_monitor.md)) |
 
 ## Modelo de trabajo
 
@@ -314,6 +314,6 @@ directa.
 | ¿El BIS emite ASCII por sí solo o espera una petición? Modelo nuevo: por sí solo | Fase 1 |
 | ¿En qué modo binario recibe VitalRecorder la curva? | Fase 1 |
 | Modo binario del puerto 1 (BIS) y del puerto 3 (VitalRecorder): Vista Binary o Legacy Binary | Fase 1 |
-| ¿Acepta el driver de Masimo el ASCII emulado? | Fase 3 |
+| ¿Acepta el driver de Masimo el ASCII emulado? Resultado: sí, con la versión actual (DTR y RTS apagados en los puertos 2 y 3). En la primera prueba no lo aceptó | Fase 3 |
 | Modelo de adaptador aislado | Fase 0 |
 | ¿El USB tipo B del BIS da algo útil en paralelo? | Respuesta de Medtronic |

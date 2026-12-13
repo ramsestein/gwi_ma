@@ -6,8 +6,8 @@
 | :--- | :--- |
 | [metodo.md](metodo.md) | El problema, los principios, las tres técnicas, cómo elegir para un equipo nuevo, cómo se valida y la seguridad |
 | [capa1_bis.md](capa1_bis.md) | BIS: la Raspberry Pi como conversor (montaje, instalación, comprobación, limitaciones) |
-| [capa2_ventilador.md](capa2_ventilador.md) | Ventilador Dräger: el cable en Y con el null-modem dentro |
-| [capa3_monitor.md](capa3_monitor.md) | Monitor Philips: el splitter con la rama del PC solo escucha |
+| [capa2_ventilador.md](capa2_ventilador.md) | Ventilador Servo (Maquet/Getinge): el cable en Y con el null-modem dentro |
+| [capa3_monitor.md](capa3_monitor.md) | Monitor Dräger C700: el splitter con la rama del PC solo escucha |
 | [cables.md](cables.md) | Patillas, null-modem, cambiadores de género, Y, splitter y aislamiento |
 | [pc_investigacion.md](pc_investigacion.md) | El PC que centraliza: adaptadores, Windows y VitalRecorder |
 | [quirofano.md](quirofano.md) | Antes, durante y después del caso, qué hacer si algo falla y vuelta atrás |

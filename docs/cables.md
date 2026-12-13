@@ -33,13 +33,13 @@ a unos −5 a −12 V; la que recibe, cerca de 0 V.
 | 1, BIS | BIS → Pi, puerto 1 | El adaptador enchufado directo al BIS (o con el cable que se usaba del BIS al PC) |
 | 1, BIS | Pi, puerto 2 → Masimo | Null-modem hembra-hembra + el cable de Masimo que iba al BIS |
 | 1, BIS | Pi, puerto 3 → PC | Null-modem hembra-hembra entre el adaptador de la Pi y el del PC |
-| 2, Dräger | Ventilador → Masimo y PC | Cable en Y: una rama a Masimo; la otra, con el null-modem dentro, directa al adaptador del PC |
-| 3, Philips | Monitor ⇄ Masimo, copia al PC | Splitter RS-232: la conexión con Masimo sigue igual; la rama del PC no lleva la patilla de transmisión |
+| 2, Servo | Ventilador → Masimo y PC | Cable en Y: una rama a Masimo; la otra, con el null-modem dentro, directa al adaptador del PC |
+| 3, Dräger C700 | Monitor ⇄ Masimo, copia al PC | Splitter RS-232: la conexión con Masimo sigue igual; la rama del PC no lleva la patilla de transmisión |
 
 ## Cable en Y y splitter
 
 - **Cable en Y.** Un conector al equipo y dos ramas. Lo que transmite el equipo
-  llega a las dos. En la Y del Dräger, la rama del PC ya lleva el cruce del
+  llega a las dos. En la Y del Servo, la rama del PC ya lleva el cruce del
   null-modem.
 - **Splitter que solo escucha.** La rama del PC lleva solo lo que transmite el
   equipo (y la masa): el PC oye, pero su transmisión no va a ninguna parte. Es la

@@ -35,16 +35,16 @@ cambiar lo que recibe Masimo.
 | Técnica | Cuándo | Equipo | Estado |
 | :--- | :--- | :--- | :--- |
 | **Conversor de protocolos** (Raspberry Pi) | Masimo y VitalRecorder leen el equipo con protocolos distintos. La Pi es el único host del equipo y da a cada uno el suyo | BIS ([capa 1](capa1_bis.md)) | Probado |
-| **Cable en Y** con el null-modem dentro | Los dos leen el mismo protocolo, y la Y no estorba a Masimo (comprobado) | Ventilador Dräger ([capa 2](capa2_ventilador.md)) | Probado |
-| **Splitter** con la rama del PC solo escucha | Los dos leen el mismo protocolo, pero solo Masimo puede hablar con el equipo. El PC oye las respuestas sin poder transmitir | Monitor Philips ([capa 3](capa3_monitor.md)) | Banco |
+| **Cable en Y** con el null-modem dentro | Los dos leen el mismo protocolo, y la Y no estorba a Masimo (comprobado) | Ventilador Servo, de Maquet/Getinge ([capa 2](capa2_ventilador.md)) | Probado |
+| **Splitter** con la rama del PC solo escucha | Los dos leen el mismo protocolo, pero solo Masimo puede hablar con el equipo. El PC oye las respuestas sin poder transmitir | Monitor Dräger C700 ([capa 3](capa3_monitor.md)) | Banco |
 
 Para un equipo nuevo, la misma pregunta en orden:
 
 1. ¿Masimo y VitalRecorder entienden el mismo protocolo del equipo? Si no, hace
    falta un conversor, como con el BIS.
 2. Si lo entienden, ¿puede el PC compartir la línea con Masimo sin estorbarle?
-   Si sí, un cable en Y, como con el Dräger. Si no, o no se sabe, un splitter con
-   la rama del PC solo escucha, como con el Philips: es el más seguro, porque el
+   Si sí, un cable en Y, como con el Servo. Si no, o no se sabe, un splitter con
+   la rama del PC solo escucha, como con el Dräger C700: es el más seguro, porque el
    PC no puede transmitir.
 
 ## Esquema del quirófano
@@ -53,11 +53,11 @@ Para un equipo nuevo, la misma pregunta en orden:
  BIS (en binario) ──► Raspberry Pi ──┬── ASCII ────────────► Concentrador Masimo
                                      └── binario con EEG ──► PC de investigación
 
- Ventilador Dräger ──► cable en Y ──┬─────────────────────► Concentrador Masimo
-                                    └── null-modem ───────► PC de investigación
+ Ventilador Servo ──► cable en Y ──┬───────────────────────► Concentrador Masimo
+                                   └── null-modem ─────────► PC de investigación
 
- Monitor Philips ◄──► splitter ──┬── ida y vuelta ────────► Concentrador Masimo (pide los datos)
-                                 └── sin TX ──────────────► PC de investigación (solo escucha)
+ Monitor Dräger C700 ◄──► splitter ──┬── ida y vuelta ─────► Concentrador Masimo (pide los datos)
+                                     └── sin TX ───────────► PC de investigación (solo escucha)
 
  PC de investigación: hub USB, un adaptador USB-RS232 por equipo y VitalRecorder.
 ```
@@ -88,8 +88,8 @@ Para un equipo nuevo, la misma pregunta en orden:
   investigación, con la aprobación del CEIm.
 - **Red.** Si la Pi o el PC se conectan a la red del hospital, con Informática
   (IEC 80001-1). La Pi funciona sin red.
-- **Datos.** Las grabaciones y capturas pueden llevar datos del paciente (el
-  monitor Philips puede enviar el nombre o el número de historia). Se quedan en
+- **Datos.** Las grabaciones y capturas pueden llevar datos que identifican al
+  paciente (un monitor puede enviarlos con sus valores). Se quedan en
   el PC de investigación o en el almacenamiento del estudio, nunca en este
   repositorio, que es público.
 - **Vuelta atrás.** Cada capa se deshace volviendo al cable original

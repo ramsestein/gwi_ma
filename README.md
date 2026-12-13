@@ -10,18 +10,18 @@ una técnica por equipo, de la más sencilla a la más compleja:
 | Capa | Equipo | Técnica | Masimo recibe | VitalRecorder recibe | Estado |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | BIS | **Raspberry Pi como conversor de protocolos**: lee el binario del BIS y emula su salida ASCII | El ASCII de siempre | El binario, con la curva de EEG | Probado |
-| 2 | Ventilador Dräger | **Cable en Y** RS-232 con el null-modem dentro | Lo de siempre | Lo mismo, por la otra rama | Probado |
-| 3 | Monitor Philips | **Splitter** RS-232 con la rama del PC **solo escucha** (sin TX) | Lo de siempre: Masimo pide los datos | Las respuestas del monitor a Masimo | Banco |
+| 2 | Ventilador Maquet/Getinge Servo (Servo-i, Servo-s, Servo-U) | **Cable en Y** RS-232 con el null-modem dentro | Lo de siempre | Lo mismo, por la otra rama | Probado |
+| 3 | Monitor Dräger C700 | **Splitter** RS-232 con la rama del PC **solo escucha** (sin TX) | Lo de siempre: Masimo pide los datos | Las respuestas del monitor a Masimo | Banco |
 
 ```
  BIS (en binario) ──► Raspberry Pi ──┬── ASCII ────────────► Concentrador Masimo
                                      └── binario con EEG ──► PC de investigación
 
- Ventilador Dräger ──► cable en Y ──┬─────────────────────► Concentrador Masimo
-                                    └── null-modem ───────► PC de investigación
+ Ventilador Servo ──► cable en Y ──┬───────────────────────► Concentrador Masimo
+                                   └── null-modem ─────────► PC de investigación
 
- Monitor Philips ◄──► splitter ──┬── ida y vuelta ────────► Concentrador Masimo (pide los datos)
-                                 └── sin TX ──────────────► PC de investigación (solo escucha)
+ Monitor Dräger C700 ◄──► splitter ──┬── ida y vuelta ─────► Concentrador Masimo (pide los datos)
+                                     └── sin TX ───────────► PC de investigación (solo escucha)
 
  PC de investigación: hub USB, un adaptador USB-RS232 por equipo y VitalRecorder.
 ```
@@ -30,8 +30,8 @@ una técnica por equipo, de la más sencilla a la más compleja:
 
 1. [El método](docs/metodo.md): principios, las tres técnicas, cómo elegir la de
    un equipo nuevo, validación y seguridad.
-2. Cada capa: [BIS](docs/capa1_bis.md), [ventilador Dräger](docs/capa2_ventilador.md)
-   y [monitor Philips](docs/capa3_monitor.md).
+2. Cada capa: [BIS](docs/capa1_bis.md), [ventilador Servo](docs/capa2_ventilador.md)
+   y [monitor Dräger C700](docs/capa3_monitor.md).
 3. [Cables](docs/cables.md) y [PC de investigación](docs/pc_investigacion.md).
 4. [En quirófano](docs/quirofano.md): comprobaciones, qué hacer si algo falla y
    vuelta atrás.

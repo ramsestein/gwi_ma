@@ -154,6 +154,7 @@ Resultados hasta ahora:
 | :--- | :--- |
 | Puerto 2 frente al ASCII real | Misma forma: 329 bytes, final `0d 0a 00`, una línea cada 5 s, mismos campos y cabecera. El BIS real no activa ninguna línea de control: los puertos 2 y 3 de la Pi llevan DTR y RTS apagados |
 | Puerto 3 frente al binario real | Sin diferencias: mismos tipos y tamaños de trama, 8 de EEG y 1 de valores por segundo, la misma regularidad, sin tramas perdidas ni checksums mal |
+| Masimo con el puerto 2 | Lo acepta con la versión actual. En la primera prueba no lo aceptó; la versión actual apaga DTR y RTS en los puertos 2 y 3 |
 
 Procedimiento de captura paso a paso:
 [desarrollo/prototipo_traductor.md](desarrollo/prototipo_traductor.md).
