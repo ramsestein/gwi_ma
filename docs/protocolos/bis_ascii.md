@@ -71,7 +71,7 @@ Observaciones de los bloques:
 ## Relación con el binario
 
 Cada bloque ASCII es el bloque binario de la misma posición del tipo 0x34
-(`protocolo_bis_binario.md`), sin sus dos campos desconocidos:
+([`bis_binario.md`](bis_binario.md)), sin sus dos campos desconocidos:
 
 - los valores en décimas (SR, BIS, SQI) se escriben con un decimal;
 - los valores en centésimas (SEF, TOTPOW, EMG) se redondean a un decimal. No

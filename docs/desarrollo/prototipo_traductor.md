@@ -3,7 +3,9 @@
 > La versión para instalar en la Pi está en
 > [interfaz_bis_medtronic_raspi](https://github.com/ramsestein/interfaz_bis_medtronic_raspi):
 > `git clone`, `./install.sh` y `./puente configurar`, que asigna cada adaptador y
-> prueba su cable. Aquí queda el prototipo con el que se probó en Windows.
+> prueba su cable ([capa1_bis.md](../capa1_bis.md)). Aquí queda el prototipo con
+> el que se probó en Windows, las pruebas de banco y cómo comparar la Pi con el
+> BIS real.
 
 | Puerto | Hacia | Qué hace |
 | :--- | :--- | :--- |
@@ -254,7 +256,7 @@ py -m src.bridge.cli check COM3
 - `the BIS is sending ASCII`: la salida serie del BIS está en ASCII. Cambiarla a
   binario en el menú.
 - `nothing heard`: tras encenderlo o cambiar de modo, el BIS calla hasta que
-  recibe la petición de arranque (`docs/protocolo_bis_binario.md`, "Arranque").
+  recibe la petición de arranque (`docs/protocolos/bis_binario.md`, "Arranque").
   `check`, `setup` y `start` se la envían si calla. Mientras la petición no esté
   en el código, se les da con `--start-request` y el fichero `_H2D.bin` de la
   captura de VitalRecorder arrancando al BIS:

@@ -1,91 +1,84 @@
-# Gwi-ma v0.1.0
+# Método Clínic: VitalRecorder y el concentrador Masimo en quirófano
 
-**Gwi-ma** (Ghost in the Machine) is an **Autonomous Reverse Engineering Agent** designed to analyze, decode, and interact with unknown serial protocols.
+Cómo llevar los equipos de un quirófano a la vez al **concentrador Masimo**
+(uso clínico) y a un **PC de investigación con VitalRecorder**, sin cambiar lo
+que recibe Masimo y sin que Masimo dependa del PC de investigación.
 
-Powered by **DeepSeek-V3** and a specialized toolkit, Gwi-ma can autonomously explore physical connections, discover baud rates, identify framing structures, and decipher semantic meaning from binary streams.
+Cada equipo tiene su puerto serie ocupado por Masimo. El método lo resuelve con
+una técnica por equipo, de la más sencilla a la más compleja:
 
----
+| Capa | Equipo | Técnica | Masimo recibe | VitalRecorder recibe | Estado |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | BIS | **Raspberry Pi como conversor de protocolos**: lee el binario del BIS y emula su salida ASCII | El ASCII de siempre | El binario, con la curva de EEG | Probado |
+| 2 | Ventilador Dräger | **Cable en Y** RS-232 con el null-modem dentro | Lo de siempre | Lo mismo, por la otra rama | Probado |
+| 3 | Monitor Philips | **Splitter** RS-232 con la rama del PC **solo escucha** (sin TX) | Lo de siempre: Masimo pide los datos | Las respuestas del monitor a Masimo | Banco |
 
-## 🚀 Core Architecture
+```
+ BIS (en binario) ──► Raspberry Pi ──┬── ASCII ────────────► Concentrador Masimo
+                                     └── binario con EEG ──► PC de investigación
 
-The system is built around an Interactive Agent Loop (`src/llm/deepseek_agent.py`) that:
-1.  **Observes**: Reads serial data and file dumps.
-2.  **Reasons**: Uses an LLM to hypothesize about protocol structures.
-3.  **Acts**: Executes local Python tools to verify hypotheses (e.g., "Run CRC cracker on this file").
-4.  **Learns**: Updates its persistent knowledge base with confirmed findings.
+ Ventilador Dräger ──► cable en Y ──┬─────────────────────► Concentrador Masimo
+                                    └── null-modem ───────► PC de investigación
 
-### Agent Capabilities
-- **Turn-based Chat**: Interact naturally ("Analyze this capture", "Find the baud rate").
-- **Tool Execution**: The agent autonomously runs scanners, loggers, and analyzers.
-- **Web Research**: Can search the internet for datasheets and standards.
-- **Long-term Memory**: Persists discovered protocol details.
+ Monitor Philips ◄──► splitter ──┬── ida y vuelta ────────► Concentrador Masimo (pide los datos)
+                                 └── sin TX ──────────────► PC de investigación (solo escucha)
 
----
+ PC de investigación: hub USB, un adaptador USB-RS232 por equipo y VitalRecorder.
+```
 
-## 📂 Project Structure
+## Por dónde empezar
 
-The codebase is organized by function in `src/`:
+1. [El método](docs/metodo.md): principios, las tres técnicas, cómo elegir la de
+   un equipo nuevo, validación y seguridad.
+2. Cada capa: [BIS](docs/capa1_bis.md), [ventilador Dräger](docs/capa2_ventilador.md)
+   y [monitor Philips](docs/capa3_monitor.md).
+3. [Cables](docs/cables.md) y [PC de investigación](docs/pc_investigacion.md).
+4. [En quirófano](docs/quirofano.md): comprobaciones, qué hacer si algo falla y
+   vuelta atrás.
 
-| Directory | Purpose |
+Índice completo: [docs/README.md](docs/README.md).
+
+## Qué hay en este repositorio
+
+| Ruta | Contenido |
 | :--- | :--- |
-| **`src/llm/`** | **The Brain**. Contains the `deepseek_agent`, system prompts, and knowledge base. |
-| **`src/connection/`** | **Physical Layer**. Tools for baud detection (`baud_detector.py`) and handshakes. |
-| **`src/acquisition/`** | **Data Layer**. Loggers (`data_logger.py`) and PCAP extractors. |
-| **`src/framing/`** | **Transport Layer**. Scanners for SLIP/HDLC and packet finders. |
-| **`src/analysis/`** | **Semantic Layer**. Entropy analysis, structure bruteforcing, and AI explorers. |
-| **`src/signals/`** | **Physical Signals**. Waveform profilers and FFT analysis. |
-| **`src/simulation/`** | **Active Probing**. Fuzzers and simulators. |
-| **`src/security/`** | **Crypto**. Encryption detection and complexity analysis. |
-| **`src/utils/`** | **Helpers**. Web clients, doc generators, and bridges. |
+| `docs/` | La documentación del método, los protocolos del BIS y las notas de desarrollo |
+| `src/` | Herramientas para sacar protocolos serie (captura, tramas, análisis), los decodificadores y comparadores del BIS y el prototipo del conversor ([herramientas](docs/desarrollo/herramientas.md)) |
+| `pi/` | Scripts para usar el prototipo en la Raspberry Pi |
+| `tests/` | Tests, con pseudoterminales y datos sintéticos |
 
-> For a complete list of tools and their arguments, see **[`src/llm/available_tools.md`](src/llm/available_tools.md)**.
+El software que se instala en la Raspberry Pi está en su propio repositorio:
+[interfaz_bis_medtronic_raspi](https://github.com/ramsestein/interfaz_bis_medtronic_raspi)
+(`git clone`, `./install.sh`, `./puente configurar`, `./puente arrancar`).
 
----
+Las herramientas solo necesitan Python 3 y `pyserial`, y funcionan en Windows y en
+Linux. Se lanzan desde la raíz como módulos:
 
-## 🧠 Knowledge System
-
-Gwi-ma uses a set of Markdown files to maintain context:
-
-1.  **`src/llm/system_prompt.md`**: Defines the agent's persona and rules.
-2.  **`src/llm/available_tools.md`**: Manual of available tools (Dynamically loaded).
-3.  **`src/llm/acquired_knowledge.md`**: **The Memory**. The agent writes confirmed facts here (e.g., "Protocol is SLIP at 115200").
-
----
-
-## 🔬 Case Study: IntelliVue MX750
-
-This repository includes a proof-of-concept driver for the **Philips IntelliVue MX750** patient monitor, reverse-engineered using Gwi-ma.
-
-*   **`intellivue_monitor.py`**: A standalone, production-ready script to connect, handshake, and stream vital signs from the device.
-*   **`results/protocol_definition.json`**: The complete protocol specification derived by the agent.
-
----
-
-## 🛠️ Usage
-
-### 1. Interactive Agent (Recommended)
-Launch the Gwi-ma Agent to start a reverse engineering session:
 ```bash
-python run_pipeline.py
-# Select Option 10: DeepSeek Agent
+python -m pip install -r requirements.txt
 ```
 
-### 2. Standalone Monitor (IntelliVue)
-To use the finished IntelliVue driver:
 ```bash
-python intellivue_monitor.py COM3
+python -m src.utils.serial_ports
 ```
 
-### 3. Manual Tool Usage
-You can explore the toolkit manually:
 ```bash
-# Example: Detect Baud Rate
-python -m src.connection.baud_detector COM3
-
-# Example: Analyze a Capture
-python -m src.analysis.structure_bruteforcer capture.bin
+python -m pytest -q tests
 ```
 
----
+## Seguridad
 
-*Gwi-ma v0.1.0 - Unveiling the Ghost in the Machine.*
+- Todo se prueba primero en banco, sin paciente. A un equipo conectado a un
+  paciente nunca se le envía nada que no le envíe ya su host habitual.
+- Todo lo que se enchufa al puerto serie de un equipo conectado a un paciente va
+  con aislamiento galvánico. El montaje lo revisa Electromedicina como sistema
+  electromédico (IEC 60601-1).
+- La Pi y los cables son fabricación propia (artículo 5.5 del MDR); su uso en
+  investigación, con la aprobación del CEIm.
+- Cada capa tiene vuelta atrás: volver al cable original.
+
+## Datos
+
+Este repositorio es público. Nunca se suben capturas, ficheros `.vital`, datos de
+pacientes ni direcciones IP. `dumps/`, `recordings/`, `capture_*`, `*.pcapng` y
+`*.vital` están en `.gitignore`.

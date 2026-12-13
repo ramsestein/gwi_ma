@@ -64,7 +64,7 @@ MAX_LENGTH = 1024        # longest payload accepted; the BIS sends 80 and 134 by
 STALE_S = 3.0            # without frames for longer than this, the BIS counts as silent
 SILENCE_HINT_S = 10.0    # with not a single byte from the BIS after this long, say what to check
 SILENCE_HINT = ("port 1: not a single byte from the BIS in {:.0f} s. Check that it is on, that its serial "
-                "output is set to binary and the cable (see docs/traductor_bis.md).")
+                "output is set to binary and the cable (see docs/desarrollo/prototipo_traductor.md).")
 START_AFTER_S = 1.0      # VitalRecorder sends the start request after 1 s without data
 START_RETRY_S = 5.0      # and the bridge repeats it this often while the BIS stays silent
 # What VitalRecorder sends to a silent BIS (captured with USBPcap): two host frames,

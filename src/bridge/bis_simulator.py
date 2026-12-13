@@ -2,7 +2,7 @@
 BIS simulator: talks like the BIS in binary mode, with synthetic EEG and
 values, so VitalRecorder (or the bridge) can be tested without the monitor.
 
-As the monitor does (docs/protocolo_bis_binario.md):
+As the monitor does (docs/protocolos/bis_binario.md):
   - 57600 8N1;
   - silent until a host sends the start request (VitalRecorder sends it 1 s
     after connecting, if nothing arrives);

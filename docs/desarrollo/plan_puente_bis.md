@@ -1,5 +1,10 @@
 # Plan: puente BIS VISTA → Masimo con Raspberry Pi
 
+> Documento de trabajo: el plan, las fases y las decisiones con que se construyó
+> el conversor del BIS. El montaje resultante está en
+> [capa1_bis.md](../capa1_bis.md), y el método completo, con el ventilador y el
+> monitor, en [metodo.md](../metodo.md).
+
 ## Objetivo
 
 Hoy el BIS VISTA envía por su puerto serie el protocolo **ASCII** al concentrador
@@ -39,7 +44,7 @@ auditarlo desde cero (fase 1.0). Resultados:
   leerá en el puerto 1 y reenviará en el puerto 3;
 - comparado con el `.vital`, la EEG está decodificada exacta (2 canales a 128 Hz,
   0,05 µV por cuenta) y también BIS, SQI, EMG, SEF y TOTPOW. Faltan SR, BISBIT,
-  impedancias y banderas (`docs/protocolo_bis_binario.md`).
+  impedancias y banderas (`docs/protocolos/bis_binario.md`).
 
 Los protocolos no son públicos. Los aprendemos solo con el PC y el BIS:
 
@@ -55,8 +60,8 @@ conversor de protocolos entre el BIS y ese PC.
 | Equipo | Cómo llega al PC de investigación |
 | :--- | :--- |
 | BIS | A través de la Pi (puerto 3), en binario |
-| Ventilador Dräger | Directo: el Dräger tiene dos salidas serie, y una va al PC con un cable cruzado (null-modem) hasta su adaptador USB |
-| Monitor Philips M700 | Un splitter RS-232 duplica la conexión del monitor con el equipo que ya lo lee. La rama del PC no lleva la patilla de transmisión, así que el PC solo escucha. **Pendiente:** VitalRecorder necesita pedirle los datos al monitor, y por esa rama no puede |
+| Ventilador Dräger | Un cable en Y con el null-modem dentro: una rama a Masimo y la otra directa al adaptador USB del PC ([capa2_ventilador.md](../capa2_ventilador.md)) |
+| Monitor Philips | Un splitter RS-232 duplica la conexión del monitor con Masimo, que es quien le pide los datos. La rama del PC no lleva la patilla de transmisión: el PC solo escucha. En banco, VitalRecorder graba así ([capa3_monitor.md](../capa3_monitor.md)) |
 
 ## Modelo de trabajo
 
@@ -65,9 +70,9 @@ conversor de protocolos entre el BIS y ese PC.
   PC del equipo. No ejecuta Claude.
 - En la Pi solo se instala lo necesario para el puente: Python, `pyserial` y git.
   Los análisis pesados (numpy, scipy, gráficas) se hacen en el PC.
-- **El repositorio es público.** Ninguna captura, `.vital`, dato de paciente, IP
-  ni nombre del hospital va al repo. Las capturas de banco se guardan en local o
-  en un repositorio privado.
+- **El repositorio es público.** Ninguna captura, `.vital`, dato de paciente ni
+  IP va al repo. Las capturas de banco se guardan en local o en un repositorio
+  privado.
 
 ## Qué necesitamos
 
@@ -103,11 +108,11 @@ puerto serie tiene que ir aislado.
 
 | Herramienta | Uso |
 | :--- | :--- |
-| `bis_bridge` | El traductor: escucha el binario del BIS (puerto 1), emula el ASCII hacia Masimo (puerto 2) y reenvía las tramas a VitalRecorder (puerto 3); reabre los puertos solo, muestra los últimos valores y graba (`docs/traductor_bis.md`) |
+| `bis_bridge` | El traductor: escucha el binario del BIS (puerto 1), emula el ASCII hacia Masimo (puerto 2) y reenvía las tramas a VitalRecorder (puerto 3); reabre los puertos solo, muestra los últimos valores y graba (`docs/desarrollo/prototipo_traductor.md`) |
 | `bridge.cli` | Asistente del traductor para la terminal (SSH en la Pi): asigna los adaptadores enchufándolos de uno en uno, arranca, muestra la asignación y comprueba si el BIS emite (`pi/bridge.sh`) |
 | `bis_ascii` | Construye la línea ASCII del BIS a partir del binario y resume una captura ASCII (formato, periodo, rango de cada campo) para comparar la real con la emulada |
 | `vital_correlator` | Compara la captura decodificada con el `.vital`: escala de la EEG y qué campo es cada valor (BIS, SQI, EMG, SR, SEF…) |
-| `bis_binary` | Decodificador del binario del BIS: tramas, checksum, tipos, onda de EEG y campos (`docs/protocolo_bis_binario.md`) |
+| `bis_binary` | Decodificador del binario del BIS: tramas, checksum, tipos, onda de EEG y campos (`docs/protocolos/bis_binario.md`) |
 | `passive_probe` | Escucha un puerto a todas las velocidades y formatos sin enviar nada, y dice si el equipo habla solo, a qué velocidad, en texto o binario, con qué ráfagas y cabecera |
 | `serial_tap` | Captura con marca de tiempo de uno o dos puertos, en Windows o en la Pi. Modo escucha (Y pasiva, nunca escribe) o modo puente (reenvía entre los dos puertos). Marcas de evento tecleadas. Mismo formato de `_timeline.csv` que `usbpcap_conversation` |
 | `serial_loopback` | Prueba en bucle entre dos adaptadores unidos por null-modem: tramas perdidas o corruptas y retardo, a varias velocidades |
@@ -156,7 +161,7 @@ en Windows (prototipo, fase 3) y en la Pi (fase 4).
 
 ### Fase 0: preparación
 
-**PC Windows** (guía paso a paso en `docs/preparar_windows.md`):
+**PC Windows** (guía paso a paso en `docs/desarrollo/preparar_windows.md`):
 - [ ] Python, git y el repo, con las dependencias.
 - [ ] Wireshark con USBPcap.
 - [ ] VitalRecorder.
@@ -304,7 +309,7 @@ directa.
 
 | Decisión | Se resuelve en |
 | :--- | :--- |
-| Modelo nuevo: ¿qué salidas tiene, habla solo y lo soporta VitalRecorder? Resultado: ASCII solo a 9600 8N1, una línea de 329 bytes cada 5 s, sin EEG; binario solo a 57600 8N1 con EEG, y VitalRecorder lo trata como un BIS VISTA (`docs/protocolo_bis_ascii.md`, `docs/protocolo_bis_binario.md`). Queda saber qué es cada campo de la línea ASCII respecto al binario | Fase 1.0 |
+| Modelo nuevo: ¿qué salidas tiene, habla solo y lo soporta VitalRecorder? Resultado: ASCII solo a 9600 8N1, una línea de 329 bytes cada 5 s, sin EEG; binario solo a 57600 8N1 con EEG, y VitalRecorder lo trata como un BIS VISTA (`docs/protocolos/bis_ascii.md`, `docs/protocolos/bis_binario.md`). Queda saber qué es cada campo de la línea ASCII respecto al binario | Fase 1.0 |
 | Modelo nuevo: ¿su ASCII es el mismo que el del BIS VISTA que lee Masimo? | Fase 1.0 y Masimo |
 | ¿El BIS emite ASCII por sí solo o espera una petición? Modelo nuevo: por sí solo | Fase 1 |
 | ¿En qué modo binario recibe VitalRecorder la curva? | Fase 1 |

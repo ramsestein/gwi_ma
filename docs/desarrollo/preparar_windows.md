@@ -1,8 +1,9 @@
 # Preparar el PC Windows
 
-Este PC se usa para capturar los protocolos (BIS ⇄ VitalRecorder), analizarlos y
-probar el prototipo del traductor (BIS ⇄ PC ⇄ Masimo). Los comandos son para
-PowerShell.
+Para capturar protocolos (por ejemplo, BIS ⇄ VitalRecorder), analizarlos con
+las herramientas de este repositorio y probar el prototipo del traductor. Puede
+ser el mismo PC de investigación ([pc_investigacion.md](../pc_investigacion.md)).
+Los comandos son para PowerShell.
 
 ## 1. Python y git
 
@@ -70,7 +71,7 @@ py -m src.utils.check_setup
 ```
 
 Todo tiene que salir `[OK]`, salvo quizá algún `[WARN]`. Si sale algún `[FAIL]`,
-el propio mensaje dice cómo arreglarlo. Pega la salida en el chat.
+el propio mensaje dice cómo arreglarlo.
 
 ## 7. Ensayo sin BIS
 
@@ -103,10 +104,10 @@ py -m src.acquisition.usbpcap_conversation dumps\ensayo.pcapng dumps\ensayo
 - el extractor muestra la configuración del puerto (9600 y 57600, 8N1);
 - con un solo adaptador, los bytes enviados (H2D) y recibidos (D2H) coinciden.
 
-Pega las dos salidas en el chat. Con esto sabemos que la captura de tu adaptador
-se reconstruye bien antes de ponerla delante del BIS.
+Con esto se sabe que la captura del adaptador se reconstruye bien antes de
+ponerla delante de un equipo.
 
 ## Recordatorio
 
-El repositorio es público. Capturas, ficheros `.vital` y cualquier dato del
-hospital se quedan en `dumps\` o fuera del repositorio, y nunca se suben.
+El repositorio es público. Capturas, ficheros `.vital` y cualquier dato de
+pacientes se quedan en `dumps\` o fuera del repositorio, y nunca se suben.
