@@ -47,7 +47,8 @@ Full index: [docs/README.md](docs/README.md).
 - **Medtronic's new BIS model** (exact name to be confirmed, possibly BIS
   Advance) works with VitalRecorder like a BIS VISTA: ASCII as `VISTA` (here at
   9600 8N1, one 329-byte line every 5 s) and Legacy Binary as `BIS (binary)`
-  (57600 8N1, 2 EEG channels at 128 Hz). After power-on or a change of protocol
+  (57600 8N1, 2 EEG channels at 128 Hz). Its menu offers only ASCII and
+  Binary; Binary is the Legacy Binary. After power-on or a change of protocol
   it stays silent until a host sends the start request, then keeps streaming
   even after the host closes the port. The protocols, reverse engineered from
   VitalRecorder's traffic and checked against `.vital` files, are in

@@ -16,8 +16,12 @@ lists them:
 | Legacy Binary | VitalRecorder as device `BIS (binary)` | The same values every second, and 2 EEG channels at 128 Hz. 57600 8N1 |
 | VISTA Binary | Not used by VitalRecorder | — |
 
+Our model's menu offers only two protocols, **ASCII** and **Binary**. Its
+Binary is the one VitalRecorder reads with the EEG, that is, the guide's Legacy
+Binary.
+
 A Y cable does not help: Masimo needs ASCII and research needs the EEG, which
-only the binary carries. So the BIS is set to Legacy Binary and a Raspberry Pi
+only the binary carries. So the BIS is set to binary and a Raspberry Pi
 translates: it reads the binary and gives each side its own.
 
 | Pi port | To | What it does |
@@ -58,8 +62,9 @@ and the PC, pins 2 and 3 must be crossed. Details in [cables.md](cables.md).
 
 ### The BIS
 
-Serial protocol set to **Legacy Binary**. On BIS VISTA, VitalDB's guide gives
-the menu path: MENU → Next → Next → Maintenance → Serial Protocol → Legacy
+Serial protocol set to **Binary** (our model's menu offers only ASCII and
+Binary). On BIS VISTA the option is called Legacy Binary, and VitalDB's guide
+gives the menu path: MENU → Next → Next → Maintenance → Serial Protocol → Legacy
 Binary → Save Setting, then power-cycle the monitor. After power-on or a change
 of protocol, the BIS stays silent until a host sends the start request; the Pi
 sends it.
@@ -169,7 +174,7 @@ Step-by-step capture procedure:
 
 | Symptom | Check |
 | :--- | :--- |
-| `el BIS está enviando ASCII` (the BIS is sending ASCII) | Set the BIS serial protocol to Legacy Binary |
+| `el BIS está enviando ASCII` (the BIS is sending ASCII) | Set the BIS serial protocol to Binary (Legacy Binary on BIS VISTA) |
 | Nothing from the BIS | Power, protocol and cable. If no start request is saved yet, `./puente probar pc` learns it from VitalRecorder |
 | Masimo gets nothing | The female-female null-modem between the adapter and Masimo's cable. A loopback plug (pins 2 and 3 joined) tests the adapter alone |
 | VitalRecorder does not show the BIS | The null-modem between the two adapters, and the PC adapter's COM port in VitalRecorder, device `BIS (binary)` |

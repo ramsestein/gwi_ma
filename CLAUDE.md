@@ -47,6 +47,8 @@ The BIS available now is Medtronic's new model (exact name to be confirmed,
 possibly BIS Advance). Findings so far (plan phase 1.0):
 - ASCII mode: talks on its own, 9600 8N1, one 329-byte line every 5 s, no EEG
   (`docs/protocols/bis_ascii.md`).
+- The new model's menu offers only "ASCII" and "Binary" (renamed; the user,
+  Dec 2026); its Binary is VitalDB's Legacy Binary.
 - Binary mode: 57600 8N1 (any DTR/RTS). After power-on or a mode change the BIS
   is silent until a host sends the start request (VitalRecorder: 1 s after opening
   without data, 47 bytes = two host frames, routing 1, seq 0/1; the BIS acks each

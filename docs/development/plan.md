@@ -224,7 +224,8 @@ to be asked, the speed and format, and whether it is text or binary.
 ### Phase 1: the BIS connected to the PC, in each mode
 
 Setup: BIS ⇄ cable ⇄ USB-RS232 adapter ⇄ Windows PC. One session per BIS serial
-port mode: **ASCII**, **Vista Binary** and **Legacy Binary**.
+port mode: **ASCII**, **Vista Binary** and **Legacy Binary**. (In the end our
+model's menu offers only ASCII and Binary, and its Binary is the Legacy Binary.)
 
 - **Start Wireshark before opening the port in VitalRecorder**, to get the port
   settings and the protocol start-up.

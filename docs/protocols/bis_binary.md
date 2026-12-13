@@ -11,6 +11,7 @@ device `VISTA`), Legacy Binary (numerics plus the 128 Hz EEG waveform;
 VitalRecorder device `BIS (binary)`) and VISTA Binary (a vendor format that
 VitalRecorder does not use). The mode described here, which VitalRecorder reads
 with the EEG, is the one the guide calls **Legacy Binary**, not VISTA Binary.
+Our model's menu offers only ASCII and Binary; its Binary is this one.
 The guide also warns: use a direct serial cable only; a crossover cable can
 drive the monitor into an "Unrecoverable Monitor Exception" screen.
 
