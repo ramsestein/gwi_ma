@@ -187,8 +187,7 @@ For each capture it gives the length and ending of the lines, the extra bytes,
 how often lines arrive, the line's clock against the PC's, the control lines and
 the header. Then it lists every difference in form, which is what can make
 Masimo accept one and not the other, and the values separately. If Masimo sends
-something, the Pi says so in its status: `puerto 2 (Masimo): llegan bytes`
-(port 2 (Masimo): bytes arriving).
+something, the Pi says so in its status: `port 2 (Masimo): bytes arriving`.
 
 ### Comparing the BIS binary with the Pi's port 3
 
