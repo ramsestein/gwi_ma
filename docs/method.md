@@ -19,8 +19,8 @@ method gives each device's data to both, without changing what Masimo receives.
 3. **One research PC.** A single PC with VitalRecorder and a USB hub receives
    every device, with one USB-RS232 adapter per device
    ([research_pc.md](research_pc.md)).
-4. **The least each device needs.** A passive cable (a Y or a splitter) when that
-   is enough. An active converter (the Raspberry Pi) only when Masimo and
+4. **The least each device needs.** A passive copy (a Y cable or a splitter,
+   with a PC branch that only listens) when that is enough. An active converter (the Raspberry Pi) only when Masimo and
    VitalRecorder need different protocols from the same device.
 5. **Compare with the original.** A setup is good when Masimo and VitalRecorder
    get the same as with the device connected directly. This is checked with
@@ -34,17 +34,18 @@ method gives each device's data to both, without changing what Masimo receives.
 | Technique | When | Device | Status |
 | :--- | :--- | :--- | :--- |
 | **Protocol converter** (Raspberry Pi) | Masimo and VitalRecorder read the device with different protocols. The Pi is the device's only host and gives each one its own | BIS ([layer 1](layer1_bis.md)) | Tested |
-| **Y cable** with the null-modem built in | Both read the same protocol, and the Y does not disturb Masimo (checked) | Maquet/Getinge Servo ventilator ([layer 2](layer2_ventilator.md)) | Tested |
-| **Splitter** whose PC branch only listens | Both read the same protocol, but only Masimo may talk to the device. The PC hears the answers and cannot transmit | Dräger Infinity C700 monitor ([layer 3](layer3_monitor.md)) | Bench |
+| **Y cable** whose PC branch only listens (no TX, null-modem built in) | Both read the same protocol, but only Masimo may send the device commands. The PC hears the answers and cannot transmit | Maquet/Getinge Servo ventilator ([layer 2](layer2_ventilator.md)) | Tested |
+| **Splitter** whose PC branch only listens (no TX) | The same, on the monitor's export link | Dräger Infinity C700 monitor ([layer 3](layer3_monitor.md)) | Bench |
 
 For a new device, ask in this order:
 
 1. Do Masimo and VitalRecorder read the device with the same protocol? If not,
    a converter is needed, as with the BIS.
-2. If they do, can the PC share the line with Masimo without disturbing it? If
-   yes, a Y cable, as with the Servo. If not, or if unknown, a splitter whose PC
-   branch only listens, as with the Infinity: it is the safest, because the PC
-   cannot transmit.
+2. If they do, copy the line to the PC with a branch that only listens: a Y
+   cable, as with the Servo, or a splitter, as with the Infinity. The PC cannot
+   transmit, so Masimo stays the only host and nothing the PC does reaches the
+   device. The PC then receives only what Masimo asks for, and only while it
+   asks.
 
 VitalDB's [Hardware Connection Guide](https://vitaldb.net/docs/?documentId=VitalRecorder%2Fconnection-guide%2Fdevices%2FREADME.md)
 gives, for each device, the port, the cable and the VitalRecorder device type
@@ -54,14 +55,14 @@ Masimo.
 ## Layout of the operating room
 
 ```
- BIS (Legacy Binary) ──► Raspberry Pi ──┬── ASCII ─────────────► Masimo concentrator
-                                        └── binary with EEG ───► research PC
+ BIS (Binary) ──► Raspberry Pi ──┬── ASCII ───────────────────► Masimo concentrator
+                                 └── binary with EEG ─────────► research PC
 
- Servo ventilator ──► Y cable ──┬──────────────────────────────► Masimo concentrator
-                                └── null-modem ────────────────► research PC
+ Servo ventilator ◄──► Y cable ──┬── both ways ───────────────► Masimo concentrator (sends the commands)
+                                 └── no TX, null-modem ───────► research PC (listens only)
 
- Dräger Infinity C700 ◄──► splitter ──┬── both ways ───────────► Masimo concentrator (polls)
-                                      └── no TX ───────────────► research PC (listens only)
+ Dräger Infinity C700 ◄──► splitter ──┬── both ways ──────────► Masimo concentrator (polls)
+                                      └── no TX ──────────────► research PC (listens only)
 
  Research PC: USB hub, one USB-RS232 adapter per device, and VitalRecorder.
 ```

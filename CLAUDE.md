@@ -7,16 +7,19 @@ so the repo is in English: docs, README, tool output. (The Pi repo,
 interfaz_bis_medtronic_raspi, keeps its Spanish interface.) README.md is the
 entry point; the method is in `docs/` (index `docs/README.md`):
 - layer 1, Medtronic BIS: a Raspberry Pi reads its Legacy Binary, sends ASCII to
-  Masimo and forwards the binary to VitalRecorder (device `BIS (binary)`)
+  Masimo and forwards the binary to VitalRecorder (device `VISTA`, the user's
+  choice; VitalDB's guide gives `BIS (binary)` for Legacy Binary)
   (`docs/layer1_bis.md`). Tested.
 - layer 2, Maquet/Getinge Servo-i/s/U ventilator: RS-232 Y cable on the bottom
-  RS-232 port, one branch to Masimo, the other (null-modem built in) to the PC's
-  adapter; VitalRecorder device `Servo-i` (9600 E, XON/XOFF) or `Servo-u`
-  (19200) (`docs/layer2_ventilator.md`). Tested. Y wiring not documented yet.
+  RS-232 port, one branch to Masimo (Masimo sends the commands), the other
+  without TX (null-modem built in, listen only) to the PC's adapter;
+  VitalRecorder device `Servo-i` (9600 E, XON/XOFF) or `Servo-u` (19200)
+  (`docs/layer2_ventilator.md`). Tested.
 - layer 3, Dräger Infinity C700 monitor: RS-232 splitter on the P2500 export link
   with Masimo (Masimo polls), PC branch without TX (listen only); VitalRecorder
   device `Infinity` (`docs/layer3_monitor.md`). Bench only: VitalRecorder records
-  through it; OR test pending.
+  through it; OR test pending. The user does not want the splitter's model or
+  wiring documented.
 - shared: `docs/method.md`, `docs/cables.md`, `docs/research_pc.md`,
   `docs/operating_room.md`; BIS protocols in `docs/protocols/`; development
   notes in `docs/development/`.
@@ -118,8 +121,8 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
 Key decisions so far:
 - The research PC (VitalRecorder, USB hub) is where every OR device is
   recorded; the Pi is only the BIS protocol converter in front of it. The
-  Servo ventilator reaches Masimo and the PC through a Y cable (null-modem in
-  the PC branch). The Dräger C700 monitor reaches the PC through a splitter on its
+  Servo ventilator reaches Masimo and the PC through a Y cable whose PC branch
+  has no TX (null-modem built in): the PC only hears the answers to Masimo. The Dräger C700 monitor reaches the PC through a splitter on its
   link with Masimo; the PC branch has no TX, so the PC only hears the monitor's
   answers to Masimo (nothing while Masimo is not polling).
 - The Pi is the only host of the BIS. Ports 2 and 3 are served from the Pi's

@@ -82,4 +82,3 @@ On the bench (done) and then in the operating room (pending):
 ## Pending
 
 - Test in the operating room, with Masimo connected, over whole cases.
-- Document the splitter model and its wiring.

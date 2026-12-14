@@ -6,7 +6,7 @@
 | :--- | :--- |
 | [method.md](method.md) | The problem, the principles, the three techniques, how to choose one for a new device, validation and safety |
 | [layer1_bis.md](layer1_bis.md) | Medtronic BIS: the Raspberry Pi as protocol converter (setup, install, checks, limitations) |
-| [layer2_ventilator.md](layer2_ventilator.md) | Maquet/Getinge Servo ventilator: the Y cable with the null-modem built in |
+| [layer2_ventilator.md](layer2_ventilator.md) | Maquet/Getinge Servo ventilator: the Y cable whose PC branch only listens |
 | [layer3_monitor.md](layer3_monitor.md) | Dräger Infinity C700 monitor: the splitter whose PC branch only listens |
 | [cables.md](cables.md) | Pins, null-modems, gender changers, Y cables, splitters and isolation |
 | [research_pc.md](research_pc.md) | The PC that records everything: adapters, Windows and VitalRecorder |

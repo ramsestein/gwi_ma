@@ -5,12 +5,14 @@ Each device arrives through its own USB-RS232 adapter, all on a USB hub.
 
 | Device | The PC's adapter connects to | VitalRecorder device |
 | :--- | :--- | :--- |
-| BIS | Pi port 3, through a null-modem ([layer 1](layer1_bis.md)) | `BIS (binary)`, as if it were the monitor |
-| Maquet/Getinge Servo ventilator | The PC branch of the Y cable ([layer 2](layer2_ventilator.md)) | `Servo-i` (Servo-i, Servo-s) or `Servo-u` (Servo-U) |
+| BIS | Pi port 3, through a null-modem ([layer 1](layer1_bis.md)) | `VISTA`, as if it were the monitor |
+| Maquet/Getinge Servo ventilator | The Y cable's branch without TX ([layer 2](layer2_ventilator.md)) | `Servo-i` (Servo-i, Servo-s) or `Servo-u` (Servo-U) |
 | Dräger Infinity C700 monitor | The splitter's branch without TX ([layer 3](layer3_monitor.md)) | `Infinity` |
 
 The device types are those of VitalDB's
-[Hardware Connection Guide](https://vitaldb.net/docs/?documentId=VitalRecorder%2Fconnection-guide%2Fdevices%2FREADME.md).
+[Hardware Connection Guide](https://vitaldb.net/docs/?documentId=VitalRecorder%2Fconnection-guide%2Fdevices%2FREADME.md),
+except the BIS: the guide gives `BIS (binary)` for its Legacy Binary, and we
+record the new model's Binary with `VISTA` ([layer 1](layer1_bis.md)).
 
 ## Parts
 

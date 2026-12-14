@@ -40,17 +40,19 @@ about −5 to −12 V; the receive pin is near 0 V.
 | 1, BIS | BIS → Pi port 1 | The adapter plugged straight into the BIS (or with a straight cable). Never a crossover: VitalDB warns it can put the BIS into an "Unrecoverable Monitor Exception" |
 | 1, BIS | Pi port 2 → Masimo | Female-female null-modem + Masimo's cable that went to the BIS |
 | 1, BIS | Pi port 3 → PC | Female-female null-modem between the Pi's adapter and the PC's |
-| 2, Servo | Ventilator → Masimo and PC | Y cable on the bottom RS-232 port: one branch to Masimo; the other, with the null-modem built in, straight to the PC's adapter |
+| 2, Servo | Ventilator → Masimo and PC | Y cable on the bottom RS-232 port: one branch to Masimo, both ways; the other, without TX and with the null-modem built in, straight to the PC's adapter |
 | 3, Infinity C700 | Monitor ⇄ Masimo, copy to the PC | Splitter on the P2500 export link: the link with Masimo stays as it is; the PC branch has no transmit line |
 
 ## Y cable and splitter
 
-- **Y cable.** One connector on the device and two branches. What the device
-  transmits reaches both. In the Servo's Y, the PC branch already has the
-  null-modem crossing.
-- **Listen-only splitter.** The PC branch carries only what the device transmits
-  (and ground): the PC hears, but its transmit line goes nowhere. This is the
-  option when nobody but Masimo may talk to the device.
+Both copy the device ⇄ Masimo link to the PC, and in both the PC branch only
+listens: it carries what the device transmits (and ground), and the PC's
+transmit line goes nowhere. Masimo stays the only host.
+
+- **Y cable.** One connector on the device and two branches. In the Servo's Y,
+  the PC branch has the null-modem crossing built in, so the ventilator's
+  transmit line lands on the receive pin of the PC's adapter.
+- **Splitter.** The same copy, on the Infinity's export link.
 
 ## Isolation
 

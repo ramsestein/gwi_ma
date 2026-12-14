@@ -75,7 +75,7 @@ is a protocol converter between the BIS and that PC.
 | Device | How it reaches the research PC |
 | :--- | :--- |
 | BIS | Through the Pi (port 3), in binary |
-| Maquet/Getinge Servo ventilator | A Y cable: one branch to Masimo, the other, with the null-modem, to the PC's USB adapter ([layer2_ventilator.md](../layer2_ventilator.md)) |
+| Maquet/Getinge Servo ventilator | A Y cable: one branch to Masimo (which sends the commands), the other, without TX and with the null-modem, to the PC's USB adapter: the PC only listens ([layer2_ventilator.md](../layer2_ventilator.md)) |
 | Dräger Infinity C700 monitor | An RS-232 splitter on the monitor ⇄ Masimo link (Masimo is the one that asks the monitor for data). The PC branch has no TX: the PC only listens. On the bench, VitalRecorder records through it ([layer3_monitor.md](../layer3_monitor.md)) |
 
 ## Working model
@@ -322,7 +322,8 @@ with a direct connection.
 
 - Port 3 emulates the binary mode the research computers already use with
   VitalRecorder, so nothing changes on them. Per VitalDB's guide, that mode is
-  Legacy Binary (VitalRecorder device `BIS (binary)`).
+  Legacy Binary (VitalRecorder device `BIS (binary)`). We record it with
+  device `VISTA`, which also records the EEG.
 - Capture and prototype PC with Windows (VitalRecorder + Wireshark with USBPcap).
 - The bridge is prototyped on Windows and then moves to the Pi, with the same
   code.
@@ -334,7 +335,7 @@ with a direct connection.
 | New model: what outputs does it have, does it talk on its own and does VitalRecorder support it? Result: ASCII on its own at 9600 8N1, one 329-byte line every 5 s, no EEG; binary on its own at 57600 8N1 with EEG, and VitalRecorder treats it as a BIS VISTA ([bis_ascii.md](../protocols/bis_ascii.md), [bis_binary.md](../protocols/bis_binary.md)). Still to know: what each field of the ASCII line is with respect to the binary | Phase 1.0 |
 | New model: is its ASCII the same as that of the BIS VISTA that Masimo reads? | Phase 1.0 and Masimo |
 | Does the BIS emit ASCII on its own or does it wait for a request? New model: on its own | Phase 1 |
-| In which binary mode does VitalRecorder receive the waveform? **Resolved:** Legacy Binary (device `BIS (binary)`), per VitalDB's BIS VISTA connection guide | Phase 1 |
+| In which binary mode does VitalRecorder receive the waveform? **Resolved:** Legacy Binary, per VitalDB's BIS VISTA connection guide, which gives device `BIS (binary)`; we record it with device `VISTA` | Phase 1 |
 | Binary mode of port 1 (BIS) and port 3 (VitalRecorder): Vista Binary or Legacy Binary. **Resolved:** Legacy Binary, per VitalDB's guide (VISTA Binary is not used by VitalRecorder) | Phase 1 |
 | Does Masimo's driver accept the emulated ASCII? **Resolved:** yes, with the current version (DTR and RTS off on ports 2 and 3). It did not accept it at the first try | Phase 3 |
 | Isolated adapter model | Phase 0 |

@@ -9,19 +9,19 @@ one technique per device, from the simplest to the most complex:
 
 | Layer | Device | Technique | Masimo receives | VitalRecorder receives (device type) | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | Medtronic BIS | **Raspberry Pi as protocol converter**: reads the BIS's Legacy Binary and emulates its ASCII output | The usual ASCII | Legacy Binary with the EEG (`BIS (binary)`) | Tested |
-| 2 | Maquet/Getinge Servo-i, Servo-s, Servo-U ventilator | **RS-232 Y cable** with the null-modem built in | As usual | The same, on the other branch (`Servo-i` / `Servo-u`) | Tested |
+| 1 | Medtronic BIS | **Raspberry Pi as protocol converter**: reads the BIS's Legacy Binary and emulates its ASCII output | The usual ASCII | The binary with the EEG (`VISTA`) | Tested |
+| 2 | Maquet/Getinge Servo-i, Servo-s, Servo-U ventilator | **RS-232 Y cable** whose PC branch **only listens** (no TX, null-modem built in) | As usual: Masimo sends the commands | The ventilator's answers to Masimo (`Servo-i` / `Servo-u`) | Tested |
 | 3 | Dräger Infinity C700 monitor | **RS-232 splitter** whose PC branch **only listens** (no TX) | As usual: Masimo polls the monitor | The monitor's answers to Masimo (`Infinity`) | Bench |
 
 ```
- BIS (Legacy Binary) ──► Raspberry Pi ──┬── ASCII ─────────────► Masimo concentrator
-                                        └── binary with EEG ───► research PC
+ BIS (Binary) ──► Raspberry Pi ──┬── ASCII ───────────────────► Masimo concentrator
+                                 └── binary with EEG ─────────► research PC
 
- Servo ventilator ──► Y cable ──┬──────────────────────────────► Masimo concentrator
-                                └── null-modem ────────────────► research PC
+ Servo ventilator ◄──► Y cable ──┬── both ways ───────────────► Masimo concentrator (sends the commands)
+                                 └── no TX, null-modem ───────► research PC (listens only)
 
- Dräger Infinity C700 ◄──► splitter ──┬── both ways ───────────► Masimo concentrator (polls)
-                                      └── no TX ───────────────► research PC (listens only)
+ Dräger Infinity C700 ◄──► splitter ──┬── both ways ──────────► Masimo concentrator (polls)
+                                      └── no TX ──────────────► research PC (listens only)
 
  Research PC: USB hub, one USB-RS232 adapter per device, and VitalRecorder.
 ```
@@ -45,21 +45,23 @@ Full index: [docs/README.md](docs/README.md).
 ## Findings that may help other VitalRecorder users
 
 - **Medtronic's new BIS model** (exact name to be confirmed, possibly BIS
-  Advance) works with VitalRecorder like a BIS VISTA: ASCII as `VISTA` (here at
-  9600 8N1, one 329-byte line every 5 s) and Legacy Binary as `BIS (binary)`
-  (57600 8N1, 2 EEG channels at 128 Hz). Its menu offers only ASCII and
-  Binary; Binary is the Legacy Binary. After power-on or a change of protocol
-  it stays silent until a host sends the start request, then keeps streaming
-  even after the host closes the port. The protocols, reverse engineered from
-  VitalRecorder's traffic and checked against `.vital` files, are in
-  [docs/protocols/](docs/protocols/).
+  Advance) has a menu with only two serial protocols, ASCII (here at 9600 8N1,
+  one 329-byte line every 5 s, no EEG) and Binary (57600 8N1, 2 EEG channels at
+  128 Hz). Its Binary is what VitalDB's guide calls Legacy Binary, for which the
+  guide gives device `BIS (binary)`; we record it with device **`VISTA`**, and
+  VitalRecorder records the EEG (tracks `VISTA/EEG1_WAV` and `VISTA/EEG2_WAV`).
+  We have not tried `BIS (binary)` with this model. After power-on or a change
+  of protocol it stays silent until a host sends the start request, then keeps
+  streaming even after the host closes the port. The protocols, reverse
+  engineered from VitalRecorder's traffic and checked against `.vital` files,
+  are in [docs/protocols/](docs/protocols/).
 - **A BIS can feed Masimo and VitalRecorder at once** through a Raspberry Pi that
-  reads Legacy Binary and serves ASCII to Masimo and the binary to VitalRecorder
+  reads the binary and serves ASCII to Masimo and the binary to VitalRecorder
   ([layer 1](docs/layer1_bis.md)).
-- **VitalRecorder's `Infinity` driver records through a listen-only branch**
-  while Masimo polls the monitor (bench, [layer 3](docs/layer3_monitor.md)).
-- **A Servo shares its port** with Masimo through a Y cable
-  ([layer 2](docs/layer2_ventilator.md)).
+- **VitalRecorder's `Servo-i` and `Infinity` drivers record without
+  transmitting**: through a branch with no TX, from the device's answers to
+  Masimo's requests. Servo tested ([layer 2](docs/layer2_ventilator.md)),
+  Infinity C700 on the bench ([layer 3](docs/layer3_monitor.md)).
 
 ## What is in this repository
 

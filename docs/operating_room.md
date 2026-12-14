@@ -29,7 +29,7 @@
 | Masimo without BIS | 1 | The Pi's status line. If the Pi does not respond, layer 1 fallback |
 | VitalRecorder without BIS, Masimo fine | 1 | The PC's adapter and port 3's null-modem. Masimo does not depend on them: the case can go on |
 | Masimo without ventilator | 2 | Layer 2 fallback |
-| VitalRecorder without ventilator, Masimo fine | 2 | The PC branch's adapter and its COM port and device type in VitalRecorder |
+| VitalRecorder without ventilator, Masimo fine | 2 | That Masimo is reading the ventilator (the PC only hears its answers), the PC branch's adapter, and its COM port and device type in VitalRecorder |
 | Masimo without monitor | 3 | Layer 3 fallback |
 | VitalRecorder without monitor, Masimo fine | 3 | That Masimo is reading the monitor (the PC only hears its answers), and the COM port in VitalRecorder |
 

@@ -18,7 +18,9 @@ lists them:
 
 Our model's menu offers only two protocols, **ASCII** and **Binary**. Its
 Binary is the one VitalRecorder reads with the EEG, that is, the guide's Legacy
-Binary.
+Binary. We record it with VitalRecorder device **`VISTA`**, not `BIS (binary)`,
+and VitalRecorder records the EEG (tracks `VISTA/EEG1_WAV` and
+`VISTA/EEG2_WAV`). We have not tried `BIS (binary)` with this model.
 
 A Y cable does not help: Masimo needs ASCII and research needs the EEG, which
 only the binary carries. So the BIS is set to binary and a Raspberry Pi
@@ -28,7 +30,7 @@ translates: it reads the binary and gives each side its own.
 | :--- | :--- | :--- |
 | 1 | The BIS | Reads the binary (EEG and values). If the BIS is silent, sends it the start request, as VitalRecorder does. Sends nothing else |
 | 2 | Masimo | One ASCII line every 5 s, in the format of the BIS in ASCII mode, built from the latest values. Nothing while the BIS is silent, like a disconnected monitor |
-| 3 | Research PC | Forwards the binary as it arrives: VitalRecorder sees a BIS (`BIS (binary)`) and records the EEG as usual |
+| 3 | Research PC | Forwards the binary as it arrives: VitalRecorder sees a BIS (device `VISTA`) and records the EEG as usual |
 
 The Pi is the BIS's only host. Masimo does not depend on the research PC: if the
 PC goes off, port 2 carries on.
@@ -112,7 +114,7 @@ Or as a service that starts at boot and restarts if it stops:
 ./install.sh --servicio
 ```
 
-On the research PC, VitalRecorder reads the BIS as device `BIS (binary)` on the
+On the research PC, VitalRecorder reads the BIS as device `VISTA` on the
 COM port of the adapter connected to the Pi, as if it were the monitor
 ([research_pc.md](research_pc.md)).
 
@@ -177,7 +179,7 @@ Step-by-step capture procedure:
 | `el BIS está enviando ASCII` (the BIS is sending ASCII) | Set the BIS serial protocol to Binary (Legacy Binary on BIS VISTA) |
 | Nothing from the BIS | Power, protocol and cable. If no start request is saved yet, `./puente probar pc` learns it from VitalRecorder |
 | Masimo gets nothing | The female-female null-modem between the adapter and Masimo's cable. A loopback plug (pins 2 and 3 joined) tests the adapter alone |
-| VitalRecorder does not show the BIS | The null-modem between the two adapters, and the PC adapter's COM port in VitalRecorder, device `BIS (binary)` |
+| VitalRecorder does not show the BIS | The null-modem between the two adapters, and the PC adapter's COM port in VitalRecorder, device `VISTA` |
 | `está abierto por otro programa` (open by another program) | The service is running: `sudo systemctl stop bis-puente` before `configurar` or `probar` |
 | The SSH session drops | With `tmux` or the service the bridge keeps running. If the Pi rebooted (`uptime`), check the power supply (`vcgencmd get_throttled`) |
 

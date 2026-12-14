@@ -1,13 +1,20 @@
-# Layer 2: Maquet/Getinge Servo ventilator, with a Y cable
+# Layer 2: Maquet/Getinge Servo ventilator, with a listen-only Y cable
 
 **Status: tested.**
 
 Ventilators of the Maquet/Getinge Servo family: Servo-i, Servo-s and Servo-U.
 
-## Why a Y cable
+## Why a listen-only Y cable
 
 Masimo and VitalRecorder read the ventilator with the same protocol, so nothing
-needs translating: the ventilator's serial port just has to reach both.
+needs translating. But the ventilator answers commands: only one host may send
+them, and that host is Masimo.
+
+So the ventilator ⇄ Masimo link stays as it is and a Y cable copies it to the
+PC. The PC branch **has no transmit line**: the PC receives what the ventilator
+answers Masimo, but cannot send anything. VitalRecorder's `Servo-i` driver
+records the ventilator from those answers alone (tested). It is the same
+principle as the monitor's splitter ([layer 3](layer3_monitor.md)).
 
 ## The ventilator's serial port
 
@@ -22,26 +29,36 @@ From VitalDB's
 | VitalRecorder device | `Servo-i` | `Servo-u` |
 
 - The port is served by the ventilator's Computer Interface Emulator (CIE),
-  which answers the commands of its host as soon as the line is up: the host
-  asks and the ventilator answers. Nothing has to be enabled on the ventilator.
+  which answers the commands of its host: the host asks and the ventilator
+  answers. Nothing has to be enabled on the ventilator.
 - The port is opto-isolated on both input and output: use a properly powered
   USB-RS232 adapter, not one that takes its power from the handshake lines.
 
 ## Setup
 
 ```
-Servo (bottom RS-232 port) ── Y cable ──┬───────────────────────── Masimo concentrator
-                                        └── null-modem (in the Y) ── USB-RS232 adapter ── research PC
+Servo (bottom RS-232 port) ◄──► Y cable ◄─────────────────────────────► Masimo concentrator (sends the commands)
+                                    └── branch without TX, null-modem ── USB-RS232 adapter ── research PC (listens only)
 ```
 
 - An RS-232 Y cable: one connector on the ventilator's port and two branches.
-- One branch goes to Masimo, as the ventilator's cable did before.
-- The other branch has the null-modem built in (pins 2 and 3 crossed), the same
-  crossing VitalDB's guide puts on a direct connection, so it plugs straight into
-  the research PC's USB-RS232 adapter.
+- One branch goes to Masimo, as the ventilator's cable did before, with both
+  directions.
+- The other branch carries only the ventilator's transmit line and ground. The
+  null-modem crossing is built in (the crossing VitalDB's guide puts on a direct
+  connection), so the ventilator's transmit line lands on the receive pin of the
+  research PC's USB-RS232 adapter. The PC's transmit line is not connected.
 
 In VitalRecorder, add the ventilator as `Servo-i` (Servo-i and Servo-s) or
 `Servo-u` (Servo-U) on that adapter's COM port ([research_pc.md](research_pc.md)).
+
+## What it implies
+
+- **The PC only receives while Masimo asks.** If Masimo is off or disconnected
+  from the ventilator, VitalRecorder receives nothing from the ventilator.
+- **The PC receives what Masimo asks for, nothing more.** If Masimo does not ask
+  for a value, VitalRecorder will not have it either.
+- **Nothing the PC does reaches the ventilator**, so Masimo stays its only host.
 
 ## Checks
 
@@ -49,8 +66,7 @@ In VitalRecorder, add the ventilator as `Servo-i` (Servo-i and Servo-s) or
    original cable, with VitalRecorder open, closed, and with the PC's adapter
    unplugged.
 2. **VitalRecorder records** the ventilator's values for the whole case.
-3. **To see what reaches the PC branch** without sending anything, with
-   VitalRecorder closed:
+3. **To see what reaches the PC branch**, with VitalRecorder closed:
 
    ```bash
    py -m src.connection.passive_probe COMx
@@ -58,18 +74,12 @@ In VitalRecorder, add the ventilator as `Servo-i` (Servo-i and Servo-s) or
 
    with the Y adapter's COM port instead of `COMx` (`py -m src.utils.serial_ports`
    lists the adapters). It reports the speed, the format, and whether the data is
-   text or binary.
+   text or binary. Nothing can be transmitted on that branch, so nothing ever
+   reaches the ventilator.
 
 ## Troubleshooting
 
 | Symptom | Check |
 | :--- | :--- |
-| VitalRecorder gets nothing | The adapter's COM port and device type in VitalRecorder (`Servo-i` at 9600, `Servo-u` at 19200), and that the adapter is on the branch with the null-modem |
+| VitalRecorder gets nothing | That Masimo is connected and reading the ventilator; the adapter's COM port and device type in VitalRecorder (`Servo-i` at 9600, `Servo-u` at 19200), and that the adapter is on the PC branch |
 | Masimo loses the ventilator | Remove the Y and go back to the original cable (fallback). Then check the Y on the bench |
-
-## To document
-
-- The Y's wiring: what each branch carries, and whether the PC branch has the
-  PC's transmit line connected. The CIE answers commands, so this decides
-  whether VitalRecorder asks for its own data or reads the answers to Masimo.
-- Whether the same Y has been used with Servo-i, Servo-s and Servo-U.
