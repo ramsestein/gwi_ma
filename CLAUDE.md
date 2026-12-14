@@ -1,35 +1,17 @@
 # gwi_ma
 
-Documentation of the Método Clínic (getting OR devices to both a Masimo
-concentrator and a research PC with VitalRecorder), plus the toolkit used to
-reverse engineer the serial protocols. Meant to be shared with the VitalDB team,
-so the repo is in English: docs, README, tool output. (The Pi repo,
-interfaz_bis_medtronic_raspi, keeps its Spanish interface.) README.md is the
-entry point; the method is in `docs/` (index `docs/README.md`):
-- layer 1, Medtronic BIS: a Raspberry Pi reads its Legacy Binary, sends ASCII to
-  Masimo and forwards the binary to VitalRecorder (device `VISTA`, the user's
-  choice; VitalDB's guide gives `BIS (binary)` for Legacy Binary)
-  (`docs/layer1_bis.md`). Tested.
-- layer 2, Maquet/Getinge Servo-i/s/U ventilator: RS-232 Y cable on the bottom
-  RS-232 port, one branch to Masimo (Masimo sends the commands), the other
-  without TX (null-modem built in, listen only) to the PC's adapter;
-  VitalRecorder device `Servo-i` (9600 E, XON/XOFF) or `Servo-u` (19200)
-  (`docs/layer2_ventilator.md`). Tested.
-- layer 3, Dräger Infinity C700 monitor: RS-232 splitter on the P2500 export link
-  with Masimo (Masimo polls), PC branch without TX (listen only); VitalRecorder
-  device `Infinity` (`docs/layer3_monitor.md`). Bench only: VitalRecorder records
-  through it; OR test pending. The user does not want the splitter's model or
-  wiring documented.
-- shared: `docs/method.md`, `docs/cables.md`, `docs/research_pc.md`,
-  `docs/operating_room.md`; BIS protocols in `docs/protocols/`; development
-  notes in `docs/development/`.
-Device ports, cables, serial settings and VitalRecorder device types come from
-VitalDB's Hardware Connection Guide
-(https://vitaldb.net/docs/?documentId=VitalRecorder%2Fconnection-guide%2Fdevices%2FREADME.md)
-and its per-device pages, linked from the layer docs.
-The user reported (Dec 2026) layers 1 and 2 tested and layer 3 bench only.
-Earlier notes called the ventilator Dräger and the monitor Philips, which was
-wrong.
+The toolkit and notes used to reverse engineer the BIS serial protocols for
+layer 1 of the Método Clínic, plus the prototype of the BIS bridge. The method
+itself (three layers: BIS through a Raspberry Pi; Maquet/Getinge Servo
+ventilator through a listen-only Y cable; Dräger Infinity C700 monitor through a
+listen-only splitter), its English docs and the deployable Pi software live in
+the Pi repo, github.com/ramsestein/interfaz_bis_medtronic_raspi, which is what
+the user shares with the VitalDB team (Dec 2026). Method docs go there, not
+here. This repo keeps `docs/protocols/` (BIS ASCII and binary) and
+`docs/development/` (tools, Windows setup, bridge prototype, plan); README.md
+points to the Pi repo. Docs and tool output here are in English too.
+VitalRecorder records the BIS Binary as device `VISTA` (the user's choice;
+VitalDB's guide gives `BIS (binary)` for Legacy Binary).
 
 ## BIS VISTA → Masimo bridge (layer 1)
 
@@ -113,8 +95,9 @@ possibly BIS Advance). Findings so far (plan phase 1.0):
   header is copied from a real frame). For testing VitalRecorder or the bridge
   without the monitor, over a null-modem between two adapters.
 - Deployable version for the Pi: github.com/ramsestein/interfaz_bis_medtronic_raspi
-  (`git clone`, `./install.sh`, `./puente configurar` assigns each adapter and
-  tests its cable, `./puente arrancar`; optional systemd service). Its PC cable
+  (`git clone`, `./install.sh`, `./bridge setup` assigns each adapter and
+  tests its cable, `./bridge start`; optional systemd service `bis-bridge`;
+  the Spanish names `./puente configurar`, `arrancar`... remain as aliases). Its PC cable
   test learns the start request from VitalRecorder. Port bridge changes there;
   this repo keeps the prototype and the protocol work.
 

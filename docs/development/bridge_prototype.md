@@ -2,8 +2,8 @@
 
 > The version to install on the Pi is in
 > [interfaz_bis_medtronic_raspi](https://github.com/ramsestein/interfaz_bis_medtronic_raspi):
-> `git clone`, `./install.sh` and `./puente configurar` (configure), which
-> assigns each adapter and tests its cable ([layer1_bis.md](../layer1_bis.md)).
+> `git clone`, `./install.sh` and `./bridge setup`, which assigns each adapter
+> and tests its cable ([layer 1](https://github.com/ramsestein/interfaz_bis_medtronic_raspi/blob/main/docs/layer1_bis.md)).
 > This page keeps the prototype that was tested on Windows, the bench tests and
 > how to compare the Pi with the real BIS.
 

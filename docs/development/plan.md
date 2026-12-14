@@ -1,8 +1,9 @@
 # Plan: BIS VISTA → Masimo bridge with a Raspberry Pi
 
 > Historical work document: the plan, phases and decisions with which the BIS
-> converter was built. For the current method see [method.md](../method.md), and
-> for the resulting BIS setup [layer1_bis.md](../layer1_bis.md).
+> converter was built. For the current method see
+> [the method](https://github.com/ramsestein/interfaz_bis_medtronic_raspi/blob/main/docs/method.md), and for the resulting BIS setup
+> [layer 1](https://github.com/ramsestein/interfaz_bis_medtronic_raspi/blob/main/docs/layer1_bis.md), both in interfaz_bis_medtronic_raspi.
 
 ## Goal
 
@@ -75,8 +76,8 @@ is a protocol converter between the BIS and that PC.
 | Device | How it reaches the research PC |
 | :--- | :--- |
 | BIS | Through the Pi (port 3), in binary |
-| Maquet/Getinge Servo ventilator | A Y cable: one branch to Masimo (which sends the commands), the other, without TX and with the null-modem, to the PC's USB adapter: the PC only listens ([layer2_ventilator.md](../layer2_ventilator.md)) |
-| Dräger Infinity C700 monitor | An RS-232 splitter on the monitor ⇄ Masimo link (Masimo is the one that asks the monitor for data). The PC branch has no TX: the PC only listens. On the bench, VitalRecorder records through it ([layer3_monitor.md](../layer3_monitor.md)) |
+| Maquet/Getinge Servo ventilator | A Y cable: one branch to Masimo (which sends the commands), the other, without TX and with the null-modem, to the PC's USB adapter: the PC only listens ([layer 2](https://github.com/ramsestein/interfaz_bis_medtronic_raspi/blob/main/docs/layer2_ventilator.md)) |
+| Dräger Infinity C700 monitor | An RS-232 splitter on the monitor ⇄ Masimo link (Masimo is the one that asks the monitor for data). The PC branch has no TX: the PC only listens. On the bench, VitalRecorder records through it ([layer 3](https://github.com/ramsestein/interfaz_bis_medtronic_raspi/blob/main/docs/layer3_monitor.md)) |
 
 ## Working model
 

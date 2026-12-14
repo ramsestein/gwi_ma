@@ -2,7 +2,7 @@
 
 This PC captures protocols (for example, BIS ⇄ VitalRecorder), analyses them
 with the tools in this repository and runs the bridge prototype. It can be the
-research PC itself ([research_pc.md](../research_pc.md)). The commands are for
+research PC itself ([research PC](https://github.com/ramsestein/interfaz_bis_medtronic_raspi/blob/main/docs/research_pc.md)). The commands are for
 PowerShell.
 
 ## 1. Python and git
